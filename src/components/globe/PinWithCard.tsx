@@ -1,26 +1,38 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { Html, Line } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import { latLngToVector3 } from "@/lib/geo";
 import { useGlobeLabel } from "./useGlobeLabel";
+import { cities, MOON_ID } from "@/data/cities";
+import { GOOGLE_KEY } from "@/components/city/googleKey";
+import { loadCity } from "@/components/city/loadCity";
+import { loadMoon } from "@/components/moon/loadMoon";
 import type { Location } from "@/data/locations";
 
 const GLOBE_RADIUS = 1;
 const CARD_RADIUS = GLOBE_RADIUS * 1.04;
+/** Matches --glow in globals.css. */
+const GLOW = "#22c55e";
 const PIN_SIZES = [0.004, 0.005, 0.004, 0.0045, 0.004];
 
 export function PinWithCard({
   location,
   index,
   cardDelay = 0,
+  hidden,
+  onSelect,
 }: {
   location: Location;
   index: number;
   cardDelay?: number;
+  hidden: boolean;
+  onSelect: (id: string) => void;
 }) {
+  const [lit, setLit] = useState(false);
+  const toMoon = location.id === MOON_ID;
   const compact = useThree(({ size }) => size.width < size.height * 1.1);
   const [east, north] = compact ? location.compactOffset : location.offset;
 
@@ -42,9 +54,17 @@ export function PinWithCard({
     return { pinPos: pin, cardPos: card, points };
   }, [location.lat, location.lng, east, north]);
 
-  const { anchorRef, markerRef, labelRef, calculatePosition } = useGlobeLabel(pinPos);
+  const { anchorRef, markerRef, labelRef, calculatePosition } = useGlobeLabel(pinPos, hidden);
 
-  const pinSize = PIN_SIZES[index % PIN_SIZES.length];
+  const pinSize = PIN_SIZES[index % PIN_SIZES.length] * (lit ? 1.6 : 1);
+  // Hovering starts the download, so the city is often ready before the click.
+  const light = () => {
+    setLit(true);
+    if (toMoon) loadMoon().catch(() => {});
+    else if (GOOGLE_KEY) void import("@/components/city/GoogleCity");
+    else loadCity(location.id, cities[location.id]).catch(() => {});
+  };
+
   const diamondRef = useRef<THREE.Mesh>(null);
   const { camera } = useThree();
 
@@ -86,13 +106,13 @@ export function PinWithCard({
 
         <Line
           points={points}
-          color="#dbeafe"
+          color={lit ? GLOW : "#dbeafe"}
           transparent
-          opacity={0.75}
+          opacity={lit ? 1 : 0.75}
           dashed
           dashSize={0.025}
           gapSize={0.02}
-          lineWidth={1.2}
+          lineWidth={lit ? 2.4 : 1.2}
         />
 
         <mesh ref={diamondRef} position={cardPos}>
@@ -106,16 +126,28 @@ export function PinWithCard({
         </mesh>
       </group>
 
-      <Html position={cardPos} center calculatePosition={calculatePosition}>
+      <Html position={cardPos} center pointerEvents="none" calculatePosition={calculatePosition}>
         <div ref={labelRef} className="globe-label">
-          <div className="card" style={{ animationDelay: `${cardDelay}s` }}>
-            <span className="card-city">{location.city}</span>
+          <button
+            type="button"
+            className="card"
+            style={{ animationDelay: `${cardDelay}s` }}
+            onPointerEnter={light}
+            onPointerLeave={() => setLit(false)}
+            onFocus={light}
+            onBlur={() => setLit(false)}
+            onClick={() => onSelect(location.id)}
+          >
+            <span className="card-head">
+              <span className="card-city">{location.city}</span>
+              <span className="card-fly">{toMoon ? "To the Moon" : "Fly in"}</span>
+            </span>
 
             {companies.map((company) => {
               const entries = workEntries.filter((e) => e.company === company);
               const logo = entries.find((e) => e.logo)?.logo;
               return (
-                <div key={company} className="card-entry">
+                <span key={company} className="card-entry">
                   {logo ? (
                     <span className="card-icon card-icon--logo">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -124,32 +156,32 @@ export function PinWithCard({
                   ) : (
                     <span className="card-icon">{entries[0].emoji}</span>
                   )}
-                  <div className="card-body">
-                    <p className="card-title">{company}</p>
+                  <span className="card-body">
+                    <span className="card-title">{company}</span>
                     {entries.map((entry) => (
-                      <div key={entry.role} className="card-line">
-                        <p className="card-detail">{entry.role}</p>
-                        <p className="card-date">{entry.date}</p>
-                      </div>
+                      <span key={entry.role} className="card-line">
+                        <span className="card-detail">{entry.role}</span>
+                        <span className="card-date">{entry.date}</span>
+                      </span>
                     ))}
-                  </div>
-                </div>
+                  </span>
+                </span>
               );
             })}
 
             {otherEntries.map((entry) => (
-              <div key={entry.role} className="card-entry">
+              <span key={entry.role} className="card-entry">
                 <span className="card-icon">{entry.emoji}</span>
-                <div className="card-body">
-                  <p className="card-title">{entry.role}</p>
-                  <div className="card-line">
-                    <p className="card-detail">{entry.place}</p>
-                    <p className="card-date">{entry.date}</p>
-                  </div>
-                </div>
-              </div>
+                <span className="card-body">
+                  <span className="card-title">{entry.role}</span>
+                  <span className="card-line">
+                    <span className="card-detail">{entry.place}</span>
+                    <span className="card-date">{entry.date}</span>
+                  </span>
+                </span>
+              </span>
             ))}
-          </div>
+          </button>
         </div>
       </Html>
     </group>

@@ -13,7 +13,6 @@ export interface Location {
   city: string;
   lat: number;
   lng: number;
-  color: string;
   subEntries: SubEntry[];
   /** Where the card sits relative to its pin: [east, north], in globe radii. */
   offset: [east: number, north: number];
@@ -27,7 +26,6 @@ export const locations: Location[] = [
     city: "Atlanta",
     lat: 33.749,
     lng: -84.388,
-    color: "#60a5fa",
     offset: [0.46, 0.24],
     compactOffset: [0.2, 0.52],
     subEntries: [
@@ -56,7 +54,6 @@ export const locations: Location[] = [
     city: "San Francisco",
     lat: 37.774,
     lng: -122.419,
-    color: "#34d399",
     offset: [-0.34, 0.06],
     compactOffset: [0.3, -0.4],
     subEntries: [
@@ -65,7 +62,7 @@ export const locations: Location[] = [
         role: "Solutions Architect",
         company: "Amazon Web Services",
         logo: "/aws-logo.svg",
-        place: "📍 Seattle, WA",
+        place: "📍 San Francisco, CA",
         description:
           "Designed cloud-native solutions on EC2, Lambda, S3, RDS. Built serverless apps and automation with Python, JS, and SQL.",
         date: "Jul 2022 — Apr 2023",
@@ -75,7 +72,7 @@ export const locations: Location[] = [
         role: "SDE Intern",
         company: "Amazon Web Services",
         logo: "/aws-logo.svg",
-        place: "📍 Seattle, WA",
+        place: "📍 San Francisco, CA",
         description:
           "Built serverless apps with Lambda, API Gateway, DynamoDB. Developed a scalable chatbot platform.",
         date: "May 2021 — Aug 2021",
@@ -87,7 +84,6 @@ export const locations: Location[] = [
     city: "South Carolina",
     lat: 34.001,
     lng: -81.035,
-    color: "#f97316",
     offset: [0.44, -0.2],
     compactOffset: [0.2, -0.42],
     subEntries: [
@@ -106,7 +102,6 @@ export const locations: Location[] = [
     city: "Tokyo",
     lat: 35.676,
     lng: 139.65,
-    color: "#e879f9",
     offset: [0.3, 0.2],
     compactOffset: [0.1, 0.35],
     subEntries: [
@@ -125,7 +120,6 @@ export const locations: Location[] = [
     city: "Remote",
     lat: -27.112,
     lng: -109.35,
-    color: "#fbbf24",
     offset: [0, 0.25],
     compactOffset: [0.15, 0.22],
     subEntries: [

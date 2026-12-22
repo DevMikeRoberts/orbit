@@ -15,11 +15,12 @@ const projected = new THREE.Vector3();
  * Behaviour shared by the HTML labels on the globe:
  * - fades a label out (and hides its pin and leader line) once its pin passes over the horizon, since HTML would
  *   otherwise float on top of the planet;
+ * - hides it while `hidden` is set, for the dive into a city;
  * - nudges a label inward (by at most half its width) when it would be cut off
  *   by the edge of the screen, and down (by at most its height) when it
  *   would sit under the header.
  */
-export function useGlobeLabel(pin: THREE.Vector3) {
+export function useGlobeLabel(pin: THREE.Vector3, hidden = false) {
   const anchorRef = useRef<THREE.Group>(null);
   const markerRef = useRef<THREE.Group>(null);
   const labelRef = useRef<HTMLDivElement>(null);
@@ -31,7 +32,7 @@ export function useGlobeLabel(pin: THREE.Vector3) {
     // For a unit sphere at the origin, p is visible exactly when p · camera > 1.
     world.copy(pin);
     anchorRef.current.localToWorld(world);
-    const visible = world.dot(camera.position) > 1.05;
+    const visible = !hidden && world.dot(camera.position) > 1.05;
     label.classList.toggle("is-behind", !visible);
     if (markerRef.current) markerRef.current.visible = visible;
   });

@@ -7,6 +7,8 @@ const eslintConfig = defineConfig([
   ...nextTs,
   // Override default ignores of eslint-config-next.
   globalIgnores([
+    // Prebuilt decoder, copied from three.js.
+    "public/draco/**",
     // Default ignores of eslint-config-next:
     ".next/**",
     "out/**",
