@@ -11,7 +11,7 @@ export interface MoonMaps {
 async function load(): Promise<MoonMaps> {
   const small = window.innerWidth < 900;
   const [albedo, normal, height] = await Promise.all(
-    ["albedo.jpg", `normal-${small ? "4k" : "8k"}.jpg`, "height.png"].map((file) =>
+    ["albedo.jpg", `normal-${small ? "4k" : "8k"}.webp`, "height.png"].map((file) =>
       new THREE.TextureLoader().loadAsync(`/moon/${file}`),
     ),
   );

@@ -10,8 +10,8 @@ The sources are 4 to 8 GB, so only 4 rows are read for each output row. That
 still takes a while; the averaged grids are kept in CACHE_DIR.
 
 - albedo.jpg       4096x2048 brightness
-- normal-8k.jpg    8192x4096 tangent-space normals, slopes times SLOPE_GAIN
-- normal-4k.jpg    the same for phones
+- normal-8k.webp   8192x4096 tangent-space normals, slopes times SLOPE_GAIN
+- normal-4k.webp   the same for phones
 - height.png       1024x512, 0..255 spans HEIGHT_RANGE metres
 """
 
@@ -24,13 +24,13 @@ from pathlib import Path
 import numpy as np
 import rasterio
 from PIL import Image
-from scipy.ndimage import gaussian_filter
+from scipy.ndimage import gaussian_filter, grey_closing
 
 OUT = Path(__file__).resolve().parent.parent / "public" / "moon"
 BUCKET = "https://asc-pds-services.s3.us-west-2.amazonaws.com/mosaic/"
 W, H = 8192, 4096
 RADIUS = 1737400
-SLOPE_GAIN = 3
+SLOPE_GAIN = 2
 HEIGHT_RANGE = (-9200, 10800)
 
 
@@ -75,11 +75,12 @@ def save_normals(metres):
     step = np.pi * RADIUS / H
     east = (np.roll(metres, -1, 1) - np.roll(metres, 1, 1)) / (2 * step * np.maximum(np.cos(lat), 0.05))[:, None]
     north = -np.gradient(metres, step, axis=0)
-    normal = np.stack([-east * SLOPE_GAIN, -north * SLOPE_GAIN, np.ones_like(east)], -1)
-    normal /= np.linalg.norm(normal, axis=-1, keepdims=True)
-    image = Image.fromarray(((normal * 0.5 + 0.5) * 255).round().astype(np.uint8))
-    image.save(OUT / "normal-8k.jpg", quality=80, subsampling=0)
-    image.resize((4096, 2048), Image.BOX).save(OUT / "normal-4k.jpg", quality=82, subsampling=0)
+    # Left unnormalised with blue constant, which compresses far better; the
+    # shader normalises after sampling.
+    slopes = np.stack([-east * SLOPE_GAIN, -north * SLOPE_GAIN, np.ones_like(east)], -1).clip(-1, 1)
+    image = Image.fromarray(((slopes * 0.5 + 0.5) * 255).round().astype(np.uint8))
+    image.save(OUT / "normal-8k.webp", quality=72, method=4)
+    image.resize((4096, 2048), Image.BOX).save(OUT / "normal-4k.webp", quality=78, method=4)
 
 
 def save_albedo(brightness):
@@ -87,7 +88,20 @@ def save_albedo(brightness):
     known = (brightness > 4).astype(np.float32)
     around = gaussian_filter(brightness * known, 12) / np.maximum(gaussian_filter(known, 12), 1e-3)
     filled = np.where(known > 0, brightness, around)
-    low, high = np.percentile(filled, [0.2, 99.8])
+    # Hairline gaps between strips: close dark lines only a pixel or two wide.
+    closed = grey_closing(filled, size=(5, 5))
+    filled = np.where(closed - filled > 6, closed, filled)
+    # Clementine mapped the Moon in north-south strips that do not quite match.
+    # What is narrow east-west but long north-south is strip, not surface.
+    narrow = filled - gaussian_filter(filled, (0, 70), mode=("nearest", "wrap"))
+    filled = filled - gaussian_filter(narrow.clip(-12, 12), (220, 3), mode=("nearest", "wrap"))
+    # Shadows were not removed near the poles, so fade those to their average.
+    lat = np.abs(90 - (np.arange(H) + 0.5) / H * 180)[:, None]
+    polar = np.clip((lat - 62) / 12, 0, 1)
+    mean = filled[(lat[:, 0] > 50) & (lat[:, 0] < 62)].mean()
+    soft = mean + (gaussian_filter(filled, 60) - mean) * 0.3
+    filled = filled * (1 - polar) + soft * polar
+    low, high = np.percentile(filled, [0.1, 99.9])
     image = Image.fromarray(((filled - low) / (high - low) * 235 + 20).clip(0, 255).astype(np.uint8))
     image.resize((4096, 2048), Image.BOX).save(OUT / "albedo.jpg", quality=80)
 

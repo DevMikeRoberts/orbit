@@ -15,17 +15,17 @@ import type { MoonMaps } from "./loadMoon";
 const RADIUS_M = 1737400;
 /** Metres that black and white stand for in height.png; see scripts/build-moon.py. */
 const HEIGHT_RANGE = [-9200, 10800];
-/** 1/3 would be true to life; a little more helps the craters read from afar. */
-const RELIEF = 0.55;
+/** 1/2 would be true to life; a little more helps the craters read from afar. */
+const RELIEF = 0.8;
 
 /** Turns the Moon so the sun rakes the near side from the west. */
 const TURN = THREE.MathUtils.degToRad(-103);
 /** The near side faces Earth (longitude 0). Closer and bigger than in reality. */
 const EARTH = latLngToVector3(3, 0, 28);
 
-const ARRIVAL_SECONDS = 9;
+const ARRIVAL_SECONDS = 8;
 /** Comes round from the far side, where Earth hangs beyond the limb. */
-const FROM = { lat: -4, lng: 164, distance: 3.1 };
+const FROM = { lat: -2, lng: -165, distance: 6 };
 const TO = { lat: 9, lng: 12, distance: 3.7 };
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -58,9 +58,9 @@ export function MoonView({ maps, panelWidth }: { maps: MoonMaps; panelWidth: num
   return (
     <>
       <color attach="background" args={["#010102"]} />
-      <directionalLight position={SUN_DIRECTION} intensity={5.2} color="#fff6ea" />
+      <directionalLight position={SUN_DIRECTION} intensity={9} color="#fff6ea" />
       {/* Earthshine, just enough to find the night side. */}
-      <ambientLight intensity={0.035} color="#9db8e8" />
+      <ambientLight intensity={0.12} color="#9db8e8" />
       <Stars />
 
       <group rotation-y={TURN}>
