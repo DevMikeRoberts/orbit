@@ -7,6 +7,8 @@ import { useKonami } from "@/context/KonamiContext";
 
 const COUNT = 1200;
 const FADE_IN_DURATION = 1.0;
+/** Streak length, as seconds of on-screen travel (4.5 frames at 60fps). */
+const STREAK_SECONDS = 0.075;
 
 const VERTEX_SHADER = /* glsl */ `
   attribute vec3 iPosition;
@@ -140,7 +142,7 @@ export function Stars() {
     return { geometry: geo, material: mat };
   }, []);
 
-  useFrame(({ camera, clock, size }) => {
+  useFrame(({ camera, clock, size }, delta) => {
     const mesh = meshRef.current;
     if (!mesh) return;
     const mat = mesh.material as THREE.ShaderMaterial;
@@ -152,6 +154,8 @@ export function Stars() {
     mat.uniforms.time.value = elapsed;
     mat.uniforms.aspect.value = size.width / size.height;
     mat.uniforms.opacity.value = fadeIn * 0.95;
+    // Streaks follow speed, not per-frame distance, so they match at any refresh rate.
+    mat.uniforms.streakAmount.value = STREAK_SECONDS / Math.max(delta, 1 / 240);
 
     // Sample the camera's current view matrix; on first frame seed prev to avoid a huge fake streak.
     const currentView = camera.matrixWorldInverse;

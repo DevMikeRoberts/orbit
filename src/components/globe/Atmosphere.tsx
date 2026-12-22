@@ -1,42 +1,68 @@
 "use client";
 
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import * as THREE from "three";
+import { useFrame } from "@react-three/fiber";
+import { SUN_DIRECTION } from "./sun";
 
-const GLOBE_RADIUS = 1;
+const SHELL_RADIUS = 1.14;
 
+/**
+ * The thin blue line outside the globe's edge. Brightness comes from how close
+ * each view ray passes to the surface, so it melts into space with no visible
+ * shell edge, and it only glows where the sun reaches.
+ */
 export function Atmosphere() {
-  const ref = useRef<THREE.Mesh>(null);
+  const materialRef = useRef<THREE.ShaderMaterial>(null);
+  const age = useRef(0);
+  const uniforms = useMemo(
+    () => ({ sunDirection: { value: SUN_DIRECTION }, fade: { value: 0 } }),
+    [],
+  );
+
+  useFrame((_, delta) => {
+    if (!materialRef.current) return;
+    age.current += delta;
+    materialRef.current.uniforms.fade.value = THREE.MathUtils.smoothstep(
+      age.current,
+      0.3,
+      1.6,
+    );
+  });
 
   return (
-    <mesh ref={ref} scale={[1.025, 1.025, 1.025]}>
-      <sphereGeometry args={[GLOBE_RADIUS, 64, 64]} />
+    <mesh>
+      <sphereGeometry args={[SHELL_RADIUS, 96, 64]} />
       <shaderMaterial
-        vertexShader={`
-          varying vec3 vNormalW;
-          varying vec3 vPositionW;
+        ref={materialRef}
+        uniforms={uniforms}
+        vertexShader={/* glsl */ `
+          varying vec3 vWorldPosition;
           void main() {
-            vec4 worldPos = modelMatrix * vec4(position, 1.0);
-            vNormalW = normalize(mat3(modelMatrix) * normal);
-            vPositionW = worldPos.xyz;
-            gl_Position = projectionMatrix * viewMatrix * worldPos;
+            vec4 world = modelMatrix * vec4(position, 1.0);
+            vWorldPosition = world.xyz;
+            gl_Position = projectionMatrix * viewMatrix * world;
           }
         `}
-        fragmentShader={`
-          varying vec3 vNormalW;
-          varying vec3 vPositionW;
+        fragmentShader={/* glsl */ `
+          uniform vec3 sunDirection;
+          uniform float fade;
+          varying vec3 vWorldPosition;
           void main() {
-            vec3 viewDir = normalize(cameraPosition - vPositionW);
-            float rim = 1.0 - max(dot(vNormalW, viewDir), 0.0);
-            float glow = pow(rim, 2.4);
-            vec3 inner = vec3(0.35, 0.55, 1.0);
-            vec3 outer = vec3(0.55, 0.75, 1.0);
-            vec3 col = mix(inner, outer, smoothstep(0.4, 1.0, rim));
-            gl_FragColor = vec4(col, glow * 0.55);
+            vec3 ray = normalize(vWorldPosition - cameraPosition);
+            vec3 closest = cameraPosition - ray * dot(cameraPosition, ray);
+            float radius = length(closest);
+            float altitude = clamp((radius - 1.0) / ${(SHELL_RADIUS - 1).toFixed(3)}, 0.0, 1.0);
+            float density = exp(-altitude * 9.0) * (1.0 - altitude);
+            float sun = dot(closest / radius, sunDirection);
+            float lit = smoothstep(-0.28, 0.5, sun);
+            vec3 color = mix(vec3(0.42, 0.30, 0.38), vec3(0.24, 0.50, 1.0), smoothstep(-0.12, 0.2, sun));
+            gl_FragColor = vec4(color, density * lit * 0.85 * fade);
+            #include <colorspace_fragment>
           }
         `}
         transparent
-        side={THREE.FrontSide}
+        side={THREE.BackSide}
         blending={THREE.AdditiveBlending}
         depthWrite={false}
       />
