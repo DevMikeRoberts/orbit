@@ -15,7 +15,10 @@ export interface Location {
   lng: number;
   color: string;
   subEntries: SubEntry[];
-  spread?: number;
+  /** Where the card sits relative to its pin: [east, north], in globe radii. */
+  offset: [east: number, north: number];
+  /** Same, for portrait screens, where cards stack above and below their pin. */
+  compactOffset: [east: number, north: number];
 }
 
 export const locations: Location[] = [
@@ -25,6 +28,8 @@ export const locations: Location[] = [
     lat: 33.749,
     lng: -84.388,
     color: "#60a5fa",
+    offset: [0.46, 0.24],
+    compactOffset: [0.2, 0.52],
     subEntries: [
       {
         emoji: "🏗️",
@@ -52,6 +57,8 @@ export const locations: Location[] = [
     lat: 37.774,
     lng: -122.419,
     color: "#34d399",
+    offset: [-0.34, 0.06],
+    compactOffset: [0.3, -0.4],
     subEntries: [
       {
         emoji: "💼",
@@ -81,7 +88,8 @@ export const locations: Location[] = [
     lat: 34.001,
     lng: -81.035,
     color: "#f97316",
-    spread: 1.0,
+    offset: [0.44, -0.2],
+    compactOffset: [0.2, -0.42],
     subEntries: [
       {
         emoji: "👶",
@@ -99,7 +107,8 @@ export const locations: Location[] = [
     lat: 35.676,
     lng: 139.65,
     color: "#e879f9",
-    spread: 0.4,
+    offset: [0.3, 0.2],
+    compactOffset: [0.1, 0.35],
     subEntries: [
       {
         emoji: "🗼",
@@ -117,6 +126,8 @@ export const locations: Location[] = [
     lat: -27.112,
     lng: -109.35,
     color: "#fbbf24",
+    offset: [0, 0.25],
+    compactOffset: [0.15, 0.22],
     subEntries: [
       {
         emoji: "🚀",

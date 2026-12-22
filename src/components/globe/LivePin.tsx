@@ -1,10 +1,25 @@
 "use client";
 
 import { useMemo } from "react";
+import type * as THREE from "three";
 import { Html } from "@react-three/drei";
 import { latLngToVector3 } from "@/lib/geo";
+import { useGlobeLabel } from "./useGlobeLabel";
 
 const GLOBE_RADIUS = 1;
+
+function PinMarker({ pos }: { pos: THREE.Vector3 }) {
+  const { anchorRef, labelRef } = useGlobeLabel(pos);
+  return (
+    <group ref={anchorRef}>
+      <Html position={pos} center style={{ pointerEvents: "none" }}>
+        <div ref={labelRef} className="globe-label">
+          <span className="live-globe-pin">📍</span>
+        </div>
+      </Html>
+    </group>
+  );
+}
 
 export function LivePin({
   lat,
@@ -13,39 +28,33 @@ export function LivePin({
   lat: number;
   lng: number;
 }) {
-  const { pos, cardPos } = useMemo(() => {
-    const p = latLngToVector3(lat, lng, GLOBE_RADIUS);
-    const radial = p.clone().normalize();
-    const cp = p
-      .clone()
-      .add(radial.clone().multiplyScalar(GLOBE_RADIUS * 0.06));
-    return { pos: p, cardPos: cp };
-  }, [lat, lng]);
+  const pos = useMemo(() => latLngToVector3(lat, lng, GLOBE_RADIUS), [lat, lng]);
+  const { anchorRef, labelRef, calculatePosition } = useGlobeLabel(pos);
 
   return (
-    <group>
+    <group ref={anchorRef}>
       <mesh position={pos}>
         <sphereGeometry args={[0.003, 8, 8]} />
         <meshBasicMaterial color="#22c55e" />
       </mesh>
 
-      <Html position={pos} center style={{ pointerEvents: "none" }}>
-        <span className="live-globe-pin">📍</span>
-      </Html>
+      <PinMarker pos={pos} />
 
-      <Html position={cardPos} center>
-        <div className="live-pin">
-          <div className="live-avatar-wrapper">
-            <div className="live-ping-ring" />
-            <div className="live-ping-ring live-ping-ring--delay" />
-            <div
-              className="live-avatar"
-              style={{ backgroundImage: "url(/me.png)" }}
-            />
-          </div>
-          <div className="live-text-bubble">
-            <span className="live-subtitle">currently in</span>
-            <span className="live-city">&nbsp;Atlanta, Georgia</span>
+      <Html position={pos} center calculatePosition={calculatePosition}>
+        <div ref={labelRef} className="globe-label">
+          <div className="live-pin">
+            <div className="live-avatar-wrapper">
+              <div className="live-ping-ring" />
+              <div className="live-ping-ring live-ping-ring--delay" />
+              <div
+                className="live-avatar"
+                style={{ backgroundImage: "url(/me.png)" }}
+              />
+            </div>
+            <div className="live-text">
+              <span className="live-subtitle">Currently in</span>
+              <span className="live-city">Atlanta, Georgia</span>
+            </div>
           </div>
         </div>
       </Html>

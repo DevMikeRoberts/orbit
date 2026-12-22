@@ -15,6 +15,18 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const LINK_CARD_ALT =
+  "Michael Roberts, software engineer, beside a photorealistic Earth seen from orbit";
+
+// Most sites use the first image, so the large card leads. The others are for
+// apps that pick by size, and for linking to directly.
+// Regenerate with `npm run cards`.
+const linkCards = [
+  { url: "/og/card-large.jpg", width: 1200, height: 630 },
+  { url: "/og/card-medium.jpg", width: 800, height: 420 },
+  { url: "/og/card-mobile.jpg", width: 600, height: 600 },
+].map((card) => ({ ...card, type: "image/jpeg", alt: LINK_CARD_ALT }));
+
 export const metadata: Metadata = {
   title: "Orbit — Michael Roberts",
   description: "Software engineer, builder, and lifelong learner.",
@@ -26,11 +38,14 @@ export const metadata: Metadata = {
     title: "Michael Roberts — Orbit",
     description: "Software engineer, builder, and lifelong learner.",
     type: "website",
+    siteName: "Orbit",
+    images: linkCards,
   },
   twitter: {
     card: "summary_large_image",
     title: "Michael Roberts — Orbit",
     description: "Software engineer, builder, and lifelong learner.",
+    images: [linkCards[0]],
   },
 };
 

@@ -19,11 +19,11 @@ export function Header({
     <header className="fixed top-0 left-0 right-0 z-10 flex items-center justify-between px-3 py-3 sm:px-6">
       <button
         onClick={() => onViewChange("home")}
-        className="text-sm font-semibold tracking-tight text-white/60 transition-colors hover:text-white"
+        className="text-sm font-semibold tracking-tight text-white/85 [text-shadow:0_1px_6px_rgb(0_0_0/0.8)] transition-colors hover:text-white"
       >
         @devmikeroberts
       </button>
-      <nav className="flex items-center gap-1 rounded-full bg-white/10 px-2 py-1 backdrop-blur-xl border border-white/[0.06]">
+      <nav className="flex items-center gap-1 rounded-full bg-[#090d17]/80 px-2 py-1 border border-white/10">
         {links.map((link) =>
           link.href ? (
             <a

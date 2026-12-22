@@ -8,7 +8,6 @@ import { OrbitControls } from "@react-three/drei";
 import { Earth } from "./Earth";
 import { Atmosphere } from "./Atmosphere";
 import { Stars } from "./Stars";
-import { Clouds } from "./Clouds";
 import { PinWithCard } from "./PinWithCard";
 import { HaloRing } from "./HaloRing";
 import { LivePin } from "./LivePin";
@@ -22,6 +21,12 @@ function SceneContent({ view }: { view: View }) {
   const spinProgress = useRef(0);
   const { activated } = useKonami();
   const didLog = useRef(false);
+  // `/?bare` renders the globe alone; scripts/generate-link-cards.mjs photographs it.
+  const [bare] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).has("bare"),
+  );
 
   useFrame((_, delta) => {
     if (!globeGroupRef.current) return;
@@ -41,14 +46,6 @@ function SceneContent({ view }: { view: View }) {
 
   return (
     <>
-      <ambientLight intensity={0.55} color="#cfd9ff" />
-      <hemisphereLight args={["#bccfff", "#10131f", 0.6]} />
-      <directionalLight
-        position={[2.5, 1.2, 4]}
-        intensity={3.2}
-        color="#fff4e6"
-      />
-
       <OrbitControls
         autoRotate={view === "home"}
         autoRotateSpeed={0.15}
@@ -71,29 +68,27 @@ function SceneContent({ view }: { view: View }) {
         ref={globeGroupRef}
         rotation={[Math.PI * 0.13, Math.PI * -0.03, 0]}
       >
-        <FadeIn delay={0.3} duration={0.8}>
-          <Suspense fallback={null}>
-            <Earth />
-          </Suspense>
-        </FadeIn>
-
-        <Clouds />
+        <Suspense fallback={null}>
+          <Earth />
+        </Suspense>
 
         <Atmosphere />
 
         <HaloRing />
 
-        <FadeIn delay={1.2} duration={0.5}>
-          {locations.map((location, i) => (
-            <PinWithCard
-              key={location.id}
-              location={location}
-              index={i}
-              cardDelay={1.8 + i * 0.15}
-            />
-          ))}
-          <LivePin lat={33.749} lng={-84.388} />
-        </FadeIn>
+        {!bare && (
+          <FadeIn delay={1.2} duration={0.5}>
+            {locations.map((location, i) => (
+              <PinWithCard
+                key={location.id}
+                location={location}
+                index={i}
+                cardDelay={1.8 + i * 0.15}
+              />
+            ))}
+            <LivePin lat={33.749} lng={-84.388} />
+          </FadeIn>
+        )}
       </group>
     </>
   );
@@ -108,7 +103,7 @@ export function GlobeScene({ view }: { view: View }) {
   });
 
   return (
-    <div className="fixed inset-0">
+    <div className="fixed inset-0 bg-[#020307]">
       <Canvas
         dpr={[1, 2]}
         camera={{ position: [-0.32, 0.63, initialZ], fov: 35 }}
