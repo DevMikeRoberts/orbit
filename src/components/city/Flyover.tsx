@@ -12,7 +12,16 @@ const ARRIVAL_SECONDS = 5.5;
 const ARRIVAL_SWING = 0.9;
 
 /** Swoops down to the skyline, then hands over to slow, draggable orbiting. */
-export function Flyover({ city, panelWidth }: { city: City; panelWidth: number }) {
+export function Flyover({
+  city,
+  panelWidth,
+  waiting,
+}: {
+  city: City;
+  panelWidth: number;
+  /** Hold at the start of the swoop until there is something to see. */
+  waiting: boolean;
+}) {
   const camera = useThree((state) => state.camera) as THREE.PerspectiveCamera;
   const size = useThree((state) => state.size);
   const controls = useRef<React.ComponentRef<typeof OrbitControls>>(null);
@@ -32,7 +41,7 @@ export function Flyover({ city, panelWidth }: { city: City; panelWidth: number }
 
   useFrame((state, delta) => {
     if (!controls.current || controls.current.enabled) return;
-    elapsed.current += Math.min(delta, 0.1);
+    if (!waiting) elapsed.current += Math.min(delta, 0.1);
     const t = prefersReducedMotion() ? 1 : Math.min(elapsed.current / ARRIVAL_SECONDS, 1);
     const ease = 1 - Math.pow(1 - t, 3);
     const angle = (city.bearing * Math.PI) / 180 - ARRIVAL_SWING * (1 - ease);
@@ -43,7 +52,7 @@ export function Flyover({ city, panelWidth }: { city: City; panelWidth: number }
       -Math.cos(angle) * out,
     );
     state.camera.lookAt(0, lookAt, 0);
-    if (t === 1) controls.current.enabled = true;
+    if (t === 1 && !waiting) controls.current.enabled = true;
   });
 
   return (

@@ -18,7 +18,7 @@ import { useKonami } from "@/context/KonamiContext";
 import { cities } from "@/data/cities";
 import { CityScene } from "@/components/city/CityScene";
 import { Flyover } from "@/components/city/Flyover";
-import { GOOGLE_KEY } from "@/components/city/googleKey";
+import { googleKeyFor } from "@/components/city/googleKey";
 import { PANEL_WIDTH } from "@/components/city/CityPanel";
 import { loadCity, type CityModel } from "@/components/city/loadCity";
 import { Dive } from "./Dive";
@@ -145,6 +145,8 @@ export function GlobeScene({
   cityId,
   onCitySelect,
   onCityLost,
+  googleDown,
+  onGoogleDown,
 }: {
   view: View;
   /** The city to visit, or null to stay in (or return to) orbit. */
@@ -152,6 +154,9 @@ export function GlobeScene({
   onCitySelect: (id: string) => void;
   /** The city could not be loaded. */
   onCityLost: () => void;
+  /** Google could not be reached, so the built-in models stand in. */
+  googleDown: boolean;
+  onGoogleDown: () => void;
 }) {
   const [stage, setStage] = useState<Stage>("orbit");
   const [veiled, setVeiled] = useState(false);
@@ -159,11 +164,14 @@ export function GlobeScene({
   const [visit, setVisit] = useState<{ id: string; model: CityModel } | null>(null);
   // Remembered through the climb back, after cityId has gone null.
   const [lastCity, setLastCity] = useState<string | null>(null);
+  const [tilesReady, setTilesReady] = useState(false);
+  const googleKey = lastCity && !googleDown ? googleKeyFor(cities[lastCity]) : undefined;
 
   // Follow cityId: start a dive when it appears, head home when it clears.
   if (cityId && stage === "orbit") {
     setLastCity(cityId);
     setDived(false);
+    setTilesReady(false);
     setStage("diving");
   } else if (!cityId && (stage === "city" || stage === "diving")) {
     setVeiled(true);
@@ -171,7 +179,7 @@ export function GlobeScene({
   }
 
   useEffect(() => {
-    if (!cityId) return;
+    if (!cityId || googleKey) return;
     let current = true;
     loadCity(cityId, cities[cityId]).then(
       (model) => current && setVisit({ id: cityId, model }),
@@ -180,10 +188,13 @@ export function GlobeScene({
     return () => {
       current = false;
     };
-  }, [cityId, onCityLost]);
+  }, [cityId, googleKey, onCityLost]);
 
   // Land once the dive is over, the veil is closed and the city has loaded.
-  const ready = visit !== null && visit.id === cityId;
+  // Google only starts loading on landing, so its veil stays closed for longer.
+  const model = visit !== null && visit.id === lastCity ? visit.model : null;
+  const ready = Boolean(googleKey || model);
+  const cityShown = googleKey ? tilesReady : model !== null;
   useEffect(() => {
     if (stage !== "diving" || !dived || !ready) return;
     const timer = setTimeout(() => {
@@ -208,7 +219,9 @@ export function GlobeScene({
     setStage((now) => (now === "rising" ? "orbit" : now));
   }, []);
 
-  const inCity = visit !== null && (stage === "city" || (stage === "leaving" && visit.id === lastCity && dived));
+  const onTilesReady = useCallback(() => setTilesReady(true), []);
+
+  const inCity = lastCity !== null && (stage === "city" || (stage === "leaving" && ready && dived));
 
   const [initialZ] = useState(() => {
     if (typeof window === "undefined") return 2.6;
@@ -232,14 +245,25 @@ export function GlobeScene({
       >
         {inCity ? (
           <>
-            {GOOGLE_KEY ? (
+            {googleKey ? (
               <Suspense fallback={null}>
-                <GoogleCity city={cities[visit.id]} groundHeight={cities[visit.id].elevation} />
+                <GoogleCity
+                  key={lastCity}
+                  city={cities[lastCity]}
+                  apiKey={googleKey}
+                  onReady={onTilesReady}
+                  onFail={onGoogleDown}
+                />
               </Suspense>
             ) : (
-              <CityScene key={visit.id} city={cities[visit.id]} model={visit.model} />
+              model && <CityScene key={lastCity} city={cities[lastCity]} model={model} />
             )}
-            <Flyover key={`fly-${visit.id}`} city={cities[visit.id]} panelWidth={PANEL_WIDTH} />
+            <Flyover
+              key={`fly-${lastCity}`}
+              city={cities[lastCity]}
+              panelWidth={PANEL_WIDTH}
+              waiting={!cityShown}
+            />
           </>
         ) : null}
         <group visible={!inCity}>
@@ -254,7 +278,7 @@ export function GlobeScene({
         </group>
       </Canvas>
       <div
-        className={`veil ${veiled ? "is-closed" : ""}`}
+        className={`veil ${veiled || (stage === "city" && !cityShown) ? "is-closed" : ""}`}
         style={{ transitionDuration: `${VEIL_SECONDS}s` }}
         aria-hidden="true"
       />

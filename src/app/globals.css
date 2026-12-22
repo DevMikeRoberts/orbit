@@ -314,6 +314,25 @@ body {
   opacity: 1;
 }
 
+.google-credits {
+  position: absolute;
+  right: 1rem;
+  bottom: 0.75rem;
+  max-width: min(60vw, 40rem);
+  font-size: 0.6875rem;
+  text-align: right;
+  color: #fff;
+  text-shadow: 0 0 4px rgb(0 0 0 / 0.9);
+}
+
+/* The panel covers the bottom of small screens. */
+@media (max-width: 799px) {
+  .google-credits {
+    top: 4.25rem;
+    bottom: auto;
+  }
+}
+
 .city-panel {
   position: fixed;
   z-index: 10;

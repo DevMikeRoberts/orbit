@@ -14,6 +14,8 @@ export default function Home() {
   const [view, setView] = useState<View>("home");
 
   const [cityId, setCityId] = useState<string | null>(null);
+  const [googleDown, setGoogleDown] = useState(false);
+  const onGoogleDown = useCallback(() => setGoogleDown(true), []);
   const leaveCity = useCallback(() => setCityId(null), []);
 
   const changeView = (next: View) => {
@@ -29,10 +31,12 @@ export default function Home() {
         cityId={cityId}
         onCitySelect={setCityId}
         onCityLost={leaveCity}
+        googleDown={googleDown}
+        onGoogleDown={onGoogleDown}
       />
       <Header view={view} onViewChange={changeView} />
       {cityId ? (
-        <CityPanel key={cityId} cityId={cityId} onClose={leaveCity} />
+        <CityPanel key={cityId} cityId={cityId} onClose={leaveCity} googleDown={googleDown} />
       ) : (
         <GhostTypewriter />
       )}

@@ -65,7 +65,7 @@ export const locations: Location[] = [
         role: "Solutions Architect",
         company: "Amazon Web Services",
         logo: "/aws-logo.svg",
-        place: "📍 Seattle, WA",
+        place: "📍 San Francisco, CA",
         description:
           "Designed cloud-native solutions on EC2, Lambda, S3, RDS. Built serverless apps and automation with Python, JS, and SQL.",
         date: "Jul 2022 — Apr 2023",
@@ -75,7 +75,7 @@ export const locations: Location[] = [
         role: "SDE Intern",
         company: "Amazon Web Services",
         logo: "/aws-logo.svg",
-        place: "📍 Seattle, WA",
+        place: "📍 San Francisco, CA",
         description:
           "Built serverless apps with Lambda, API Gateway, DynamoDB. Developed a scalable chatbot platform.",
         date: "May 2021 — Aug 2021",

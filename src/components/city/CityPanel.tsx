@@ -3,12 +3,20 @@
 import { useEffect, useRef } from "react";
 import { locations } from "@/data/locations";
 import { cities } from "@/data/cities";
-import { GOOGLE_KEY } from "./googleKey";
+import { googleKeyFor } from "./googleKey";
 
 export const PANEL_WIDTH = 400;
 
 /** The story of one city, beside (or on phones, below) the flyover. */
-export function CityPanel({ cityId, onClose }: { cityId: string; onClose: () => void }) {
+export function CityPanel({
+  cityId,
+  onClose,
+  googleDown = false,
+}: {
+  cityId: string;
+  onClose: () => void;
+  googleDown?: boolean;
+}) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const location = locations.find((l) => l.id === cityId);
 
@@ -49,7 +57,7 @@ export function CityPanel({ cityId, onClose }: { cityId: string; onClose: () => 
           </li>
         ))}
       </ol>
-      {!GOOGLE_KEY && (
+      {(googleDown || !googleKeyFor(cities[cityId])) && (
         <p className="city-credits">
           {cities[cityId].hasBuildings && "Buildings © OpenStreetMap contributors, Overture Maps. "}
           {cities[cityId].hasAerial && "Aerial photo: USGS. "}

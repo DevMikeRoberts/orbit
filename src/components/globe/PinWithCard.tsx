@@ -7,6 +7,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { latLngToVector3 } from "@/lib/geo";
 import { useGlobeLabel } from "./useGlobeLabel";
 import { cities } from "@/data/cities";
+import { googleKeyFor } from "@/components/city/googleKey";
 import { loadCity } from "@/components/city/loadCity";
 import type { Location } from "@/data/locations";
 
@@ -56,7 +57,8 @@ export function PinWithCard({
   // Hovering starts the download, so the city is often ready before the click.
   const light = () => {
     setLit(true);
-    loadCity(location.id, city).catch(() => {});
+    if (googleKeyFor(city)) void import("@/components/city/GoogleCity");
+    else loadCity(location.id, city).catch(() => {});
   };
 
   const diamondRef = useRef<THREE.Mesh>(null);
