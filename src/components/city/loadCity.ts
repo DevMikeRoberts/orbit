@@ -8,6 +8,8 @@ const SLICE_MS = 7;
 
 export interface CityModel {
   groundMap: THREE.Texture;
+  /** Sharper photo of the centre, where there is one. */
+  aerialMap: THREE.Texture | null;
   terrain: THREE.BufferGeometry;
   buildings: THREE.BufferGeometry | null;
   /** Ground height at the centre, in km. */
@@ -142,10 +144,19 @@ async function extrude(
   return geometry;
 }
 
+function photo(image: HTMLImageElement) {
+  const texture = new THREE.Texture(image);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 async function load(id: string, city: City): Promise<CityModel> {
-  const [ground, elevation, footprints] = await Promise.all([
+  const [ground, elevation, aerial, footprints] = await Promise.all([
     loadImage(`/cities/${id}-ground.jpg`),
     loadImage(`/cities/${id}-terrain.png`),
+    city.hasAerial ? loadImage(`/cities/${id}-center.jpg`) : null,
     city.hasBuildings
       ? fetch(`/cities/${id}-buildings.bin`).then((response) => {
           if (!response.ok) throw new Error(`No buildings for ${id}`);
@@ -175,13 +186,9 @@ async function load(id: string, city: City): Promise<CityModel> {
   for (let i = 0; i < heights.length; i++) position.setY(i, heights[i]);
   terrain.computeVertexNormals();
 
-  const groundMap = new THREE.Texture(ground);
-  groundMap.colorSpace = THREE.SRGBColorSpace;
-  groundMap.anisotropy = 8;
-  groundMap.needsUpdate = true;
-
   return {
-    groundMap,
+    groundMap: photo(ground),
+    aerialMap: aerial && photo(aerial),
     terrain,
     buildings: footprints
       ? await extrude(new Int16Array(footprints), heightAt)

@@ -52,6 +52,7 @@ export function CityPanel({ cityId, onClose }: { cityId: string; onClose: () => 
       {!GOOGLE_KEY && (
         <p className="city-credits">
           {cities[cityId].hasBuildings && "Buildings © OpenStreetMap contributors, Overture Maps. "}
+          {cities[cityId].hasAerial && "Aerial photo: USGS. "}
           Contains modified Copernicus Sentinel data. Terrain: Tilezen Joerd.
         </p>
       )}

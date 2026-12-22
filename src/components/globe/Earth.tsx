@@ -1,15 +1,17 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { useTexture } from "@react-three/drei";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { SUN_DIRECTION } from "./sun";
 
 const GLOBE_RADIUS = 1;
 const FADE_IN_DURATION = 1.2;
 /** Cloud drift, in fractions of a full turn per second. */
 const CLOUD_DRIFT = 0.00012;
+/** Terrain strength for the 8K map, whose elevation is encoded differently. */
+const RELIEF_8K = 2.6;
 
 const VERTEX_SHADER = /* glsl */ `
   varying vec2 vUv;
@@ -34,6 +36,7 @@ const FRAGMENT_SHADER = /* glsl */ `
   // R = elevation, G = roughness (low = water), B = clouds
   uniform sampler2D surfaceMap;
   uniform vec2 surfaceTexel;
+  uniform float relief;
   uniform vec3 sunDirection;
   uniform float cloudOffset;
   uniform float cloudStrength;
@@ -63,7 +66,7 @@ const FRAGMENT_SHADER = /* glsl */ `
     vec2 t = surfaceTexel * 1.5;
     float hE = texture2D(surfaceMap, vUv + vec2(t.x, 0.0)).r - texture2D(surfaceMap, vUv - vec2(t.x, 0.0)).r;
     float hN = texture2D(surfaceMap, vUv + vec2(0.0, t.y)).r - texture2D(surfaceMap, vUv - vec2(0.0, t.y)).r;
-    vec3 bumped = normalize(N - (E * hE + North * hN) * 2.2 * (1.0 - water));
+    vec3 bumped = normalize(N - (E * hE + North * hN) * relief * (1.0 - water));
 
     // Ground colour: muted land, deep ocean that keeps its turquoise shallows.
     vec3 day = texture2D(dayMap, vUv).rgb;
@@ -94,8 +97,8 @@ const FRAGMENT_SHADER = /* glsl */ `
 
     float cloudLight = max(sun * 0.92 + 0.08, 0.0) * smoothstep(-0.08, 0.15, sun);
     // Thicker cloud toward the sun means this side is in shade: gives them volume.
-    float relief = clamp(1.0 + (cloud - shadow) * 0.7, 0.55, 1.35);
-    vec3 cloudColor = vec3(0.80, 0.83, 0.87) * (sunColor * 0.62 * cloudLight * relief + skylight);
+    float puff = clamp(1.0 + (cloud - shadow) * 0.7, 0.55, 1.35);
+    vec3 cloudColor = vec3(0.80, 0.83, 0.87) * (sunColor * 0.62 * cloudLight * puff + skylight);
     lit = mix(lit, cloudColor, cloud * 0.92);
 
     // City lights exist only where the sun has set, and clouds muffle them.
@@ -121,7 +124,19 @@ const FRAGMENT_SHADER = /* glsl */ `
   }
 `;
 
+/** Loads and uploads a texture ahead of use, so swapping it in is seamless. */
+async function loadMap(url: string, gl: THREE.WebGLRenderer, srgb: boolean) {
+  const texture = await new THREE.TextureLoader().loadAsync(url);
+  await (texture.image as HTMLImageElement).decode?.();
+  if (srgb) texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  texture.wrapS = THREE.RepeatWrapping;
+  gl.initTexture(texture);
+  return texture;
+}
+
 export function Earth() {
+  const gl = useThree((state) => state.gl);
   const materialRef = useRef<THREE.ShaderMaterial>(null);
   const age = useRef(0);
 
@@ -154,6 +169,7 @@ export function Earth() {
       nightMap: { value: nightMap },
       surfaceMap: { value: surfaceMap },
       surfaceTexel: { value: new THREE.Vector2(1 / width, 1 / height) },
+      relief: { value: 2.2 },
       sunDirection: { value: SUN_DIRECTION },
       cloudOffset: { value: 0 },
       cloudStrength: { value: 1 },
@@ -174,6 +190,33 @@ export function Earth() {
       THREE.MathUtils.smoothstep(camera.position.length(), 2.0, 2.8),
     );
   });
+
+  // The globe appears with the 4K maps; big screens then upgrade to 8K.
+  useEffect(() => {
+    const connection = (navigator as { connection?: { saveData?: boolean } }).connection;
+    if (suffix || gl.capabilities.maxTextureSize < 8192 || connection?.saveData) return;
+    let current = true;
+    const loaded: THREE.Texture[] = [];
+    Promise.all([
+      loadMap("/textures/earth-day-8k.jpg", gl, true),
+      loadMap("/textures/earth-surface-8k.jpg", gl, false),
+    ]).then(
+      ([day, surface]) => {
+        loaded.push(day, surface);
+        const u = materialRef.current?.uniforms;
+        if (!current || !u) return loaded.forEach((texture) => texture.dispose());
+        u.dayMap.value = day;
+        u.surfaceMap.value = surface;
+        u.surfaceTexel.value.set(1 / 8192, 1 / 4096);
+        u.relief.value = RELIEF_8K;
+      },
+      () => {}, // The 4K maps are already showing.
+    );
+    return () => {
+      current = false;
+      loaded.forEach((texture) => texture.dispose());
+    };
+  }, [gl, suffix]);
 
   return (
     <mesh>

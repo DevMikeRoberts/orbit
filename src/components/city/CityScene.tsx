@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
-import type { City } from "@/data/cities";
+import { AERIAL_KM, type City } from "@/data/cities";
 import type { CityModel } from "./loadCity";
 
 /** Late-afternoon sun from the south-west; +x is east and +z is south. */
@@ -27,8 +27,25 @@ const SKY_FRAGMENT = /* glsl */ `
   }
 `;
 
+/** Declares sharpen(): swaps in the aerial photo where it covers the ground. */
+function aerialChunk(shader: THREE.WebGLProgramParametersWithUniforms, map: THREE.Texture | null) {
+  shader.uniforms.aerialMap = { value: map };
+  return map
+    ? `uniform sampler2D aerialMap;
+       vec3 sharpen(vec3 photo, vec2 km) {
+         vec2 p = km / ${AERIAL_KM.toFixed(1)};
+         float inside = 1.0 - smoothstep(0.42, 0.495, max(abs(p.x), abs(p.y)));
+         return mix(photo, texture2D(aerialMap, vec2(p.x, -p.y) + 0.5).rgb, inside);
+       }`
+    : "vec3 sharpen(vec3 photo, vec2 km) { return photo; }";
+}
+
 /** Fades the ground square into the horizon, so its edge is never seen. */
-function fadeEdge(shader: THREE.WebGLProgramParametersWithUniforms, half: number) {
+function fadeEdge(
+  shader: THREE.WebGLProgramParametersWithUniforms,
+  half: number,
+  aerialMap: THREE.Texture | null,
+) {
   shader.uniforms.haze = { value: HAZE };
   shader.vertexShader = shader.vertexShader
     .replace("#include <common>", "#include <common>\nvarying vec2 vGround;")
@@ -39,6 +56,7 @@ function fadeEdge(shader: THREE.WebGLProgramParametersWithUniforms, half: number
       `#include <common>
        varying vec2 vGround;
        uniform vec3 haze;
+       ${aerialChunk(shader, aerialMap)}
        float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
        float grain(vec2 p) {
          vec2 i = floor(p);
@@ -51,10 +69,11 @@ function fadeEdge(shader: THREE.WebGLProgramParametersWithUniforms, half: number
       "#include <map_fragment>",
       // The photo has 7 m pixels; grain keeps close ground from looking blurred.
       `#include <map_fragment>
+       diffuseColor.rgb = sharpen(diffuseColor.rgb, vGround);
        vec2 metres = vGround * 1000.0;
        float near = 1.0 - smoothstep(0.4, 2.5, fwidth(metres.x) + fwidth(metres.y));
        float detail = grain(metres / 9.0) * 0.5 + grain(metres / 3.1) * 0.3 + grain(metres / 1.2) * 0.2;
-       diffuseColor.rgb *= 1.0 + (detail - 0.5) * 0.75 * near;`,
+       diffuseColor.rgb *= 1.0 + (detail - 0.5) * ${aerialMap ? "0.3" : "0.75"} * near;`,
     )
     .replace(
       "#include <opaque_fragment>",
@@ -67,6 +86,7 @@ function fadeEdge(shader: THREE.WebGLProgramParametersWithUniforms, half: number
 function paintBuildings(
   shader: THREE.WebGLProgramParametersWithUniforms,
   groundMap: THREE.Texture,
+  aerialMap: THREE.Texture | null,
   extent: number,
 ) {
   shader.uniforms.groundMap = { value: groundMap };
@@ -97,6 +117,7 @@ function paintBuildings(
        uniform sampler2D groundMap;
        uniform vec3 skyColor;
        uniform vec3 haze;
+       ${aerialChunk(shader, aerialMap)}
        varying vec4 vWall;
        varying vec2 vPhoto;
        varying vec3 vWorldNormal2;
@@ -112,7 +133,7 @@ function paintBuildings(
     )
     .replace(
       "#include <color_fragment>",
-      `vec3 photo = texture2D(groundMap, vPhoto).rgb;
+      `vec3 photo = sharpen(texture2D(groundMap, vPhoto).rgb, vec2(vPhoto.x - 0.5, 0.5 - vPhoto.y) * ${extent.toFixed(1)});
        if (vWall.x < 0.0) {
          diffuseColor.rgb = mix(photo, vec3(0.42), 0.35) * (0.8 + vWall.z * 0.35);
        } else {
@@ -158,12 +179,12 @@ export function CityScene({ city, model }: { city: City; model: CityModel }) {
   const { ground, facade, sky } = useMemo(() => {
     const ground = new THREE.MeshStandardMaterial({ map: model.groundMap, roughness: 1 });
     if (city.hasBuildings) {
-      ground.onBeforeCompile = (shader) => fadeEdge(shader, half);
-      ground.customProgramCacheKey = () => `ground-${half}`;
+      ground.onBeforeCompile = (shader) => fadeEdge(shader, half, model.aerialMap);
+      ground.customProgramCacheKey = () => `ground-${half}-${!!model.aerialMap}`;
     }
     const facade = new THREE.MeshStandardMaterial({ roughness: 0.85 });
-    facade.onBeforeCompile = (shader) => paintBuildings(shader, model.groundMap, city.extent);
-    facade.customProgramCacheKey = () => `facade-${city.extent}`;
+    facade.onBeforeCompile = (shader) => paintBuildings(shader, model.groundMap, model.aerialMap, city.extent);
+    facade.customProgramCacheKey = () => `facade-${city.extent}-${!!model.aerialMap}`;
     const sky = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,

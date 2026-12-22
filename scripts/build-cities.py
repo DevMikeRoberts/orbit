@@ -7,9 +7,11 @@ Sources, all public S3 buckets that need no key:
 - Buildings: Overture Maps (ODbL, includes OpenStreetMap)
 - Ground imagery: Copernicus Sentinel-2 L2A, 10 m per pixel
 - Elevation: Terrain Tiles on AWS
+- US city centres: USGS National Map aerial photos (public domain), about 2 m per pixel
 
-Each city becomes three files, in local metres (x east, z south) from its centre:
+Each city becomes a few files, in local metres (x east, z south) from its centre:
 - <id>-ground.jpg     satellite image covering `extent` metres
+- <id>-center.jpg     sharper photo of the middle CENTER_M metres (US only)
 - <id>-terrain.png    elevation grid over the same square, 16-bit as R*256+G,
                       in decimetres above `floor`
 - <id>-buildings.bin  int16 records [n, base, top, x0, z0, ... xn-1, zn-1],
@@ -48,9 +50,9 @@ SUMMER = ["2025/5", "2025/6", "2025/7"]  # high sun, so short shadows
 
 # extent: width of the ground square. radius: how far out buildings are kept.
 CITIES = {
-    "atlanta": dict(lat=33.7640, lng=-84.3870, extent=14000, radius=2600, squares=["16/S/GC"], months=["2025/5", "2025/6", "2025/7", "2025/8", "2025/9", "2024/9"]),
-    "san-francisco": dict(lat=37.7910, lng=-122.4030, extent=14000, radius=2500, squares=["10/S/EG"], months=SUMMER),
-    "south-carolina": dict(lat=34.0007, lng=-81.0335, extent=14000, radius=2600, squares=["17/S/MT"], months=SUMMER),
+    "atlanta": dict(lat=33.7640, lng=-84.3870, extent=14000, radius=2600, aerial=True, squares=["16/S/GC"], months=["2025/5", "2025/6", "2025/7", "2025/8", "2025/9", "2024/9"]),
+    "san-francisco": dict(lat=37.7910, lng=-122.4030, extent=14000, radius=2500, aerial=True, squares=["10/S/EG"], months=SUMMER),
+    "south-carolina": dict(lat=34.0007, lng=-81.0335, extent=14000, radius=2600, aerial=True, squares=["17/S/MT"], months=SUMMER),
     "tokyo": dict(lat=35.6620, lng=139.7440, extent=14000, radius=2000, squares=["54/S/UE"], months=["2025/4", "2025/5"]),
     # Rapa Nui, where the "Remote" pin sits: the island itself is the view.
     "projects": dict(lat=-27.1180, lng=-109.3500, extent=28000, radius=0, island=True, squares=["12/J/XR", "12/J/XQ"], months=["2025/4", "2025/9", "2025/10"]),
@@ -58,6 +60,9 @@ CITIES = {
 MAX_BUILDINGS = 16000
 GROUND_PX = 2048
 TERRAIN_N = 257
+USGS = "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile"
+CENTER_M = 5600
+CENTER_PX = 3072
 
 
 def get(url):
@@ -157,6 +162,42 @@ def terrain(name, c):
     return round(floor, 1), round(float(height.max() - floor), 1)
 
 
+def center(name, c):
+    if not c.get("aerial"):
+        return None
+    zoom = 16
+    half = CENTER_M / 2
+    axis = (np.arange(CENTER_PX) + 0.5) / CENTER_PX * CENTER_M - half
+    east, south = np.meshgrid(axis, axis)
+    lng, lat = Transformer.from_crs(local_crs(c), "EPSG:4326", always_xy=True).transform(east, -south)
+    world = 256 * 2**zoom
+    px = (lng + 180) / 360 * world
+    py = (1 - np.arcsinh(np.tan(np.radians(lat))) / math.pi) / 2 * world
+    x0, y0 = int(px.min() // 256), int(py.min() // 256)
+    columns, rows = int(px.max() // 256) - x0 + 1, int(py.max() // 256) - y0 + 1
+    mosaic = Image.new("RGB", (columns * 256, rows * 256))
+
+    def tile(xy):
+        x, y = xy
+        return xy, Image.open(io.BytesIO(get(f"{USGS}/{zoom}/{y0 + y}/{x0 + x}"))).convert("RGB")
+
+    with ThreadPoolExecutor(12) as pool:
+        for (x, y), image in pool.map(tile, [(x, y) for x in range(columns) for y in range(rows)]):
+            mosaic.paste(image, (x * 256, y * 256))
+    pixels = np.asarray(mosaic)
+    sharp = pixels[np.clip((py - y0 * 256).round().astype(int), 0, rows * 256 - 1),
+                   np.clip((px - x0 * 256).round().astype(int), 0, columns * 256 - 1)].astype(float)
+    # Match the satellite photo's colours, so the two blend without a seam.
+    wide = Image.open(OUT / f"{name}-ground.jpg")
+    edge = GROUND_PX * (1 - CENTER_M / c["extent"]) / 2
+    around = np.asarray(wide.crop((edge, edge, GROUND_PX - edge, GROUND_PX - edge)), float)
+    for band in range(3):
+        have, want = sharp[..., band], around[..., band]
+        sharp[..., band] = (have - have.mean()) * (want.std() / have.std()) * 0.9 + want.mean()
+    Image.fromarray(sharp.clip(0, 255).astype(np.uint8)).save(OUT / f"{name}-center.jpg", quality=80)
+    return "aerial"
+
+
 def overture(kind, columns, box):
     proxy = os.environ.get("HTTPS_PROXY")
     fs = pafs.S3FileSystem(anonymous=True, region="us-west-2", **({"proxy_options": proxy} if proxy else {}))
@@ -213,7 +254,7 @@ def build(name):
     c = CITIES[name]
     with ThreadPoolExecutor(3) as pool:
         jobs = [pool.submit(job, name, c) for job in (ground, terrain, buildings)]
-        print(name, *(job.result() for job in jobs), flush=True)
+        print(name, *(job.result() for job in jobs), center(name, c), flush=True)
 
 
 if __name__ == "__main__":
