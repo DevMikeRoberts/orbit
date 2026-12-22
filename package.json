@@ -17,6 +17,7 @@
     "@react-three/fiber": "^9.6.1",
     "@types/three": "^0.184.1",
     "@vercel/analytics": "^2.0.1",
+    "3d-tiles-renderer": "^0.5.5",
     "next": "16.2.7",
     "pdf-parse": "^2.4.5",
     "pdf2json": "^4.0.3",

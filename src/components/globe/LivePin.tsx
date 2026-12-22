@@ -8,8 +8,8 @@ import { useGlobeLabel } from "./useGlobeLabel";
 
 const GLOBE_RADIUS = 1;
 
-function PinMarker({ pos }: { pos: THREE.Vector3 }) {
-  const { anchorRef, labelRef } = useGlobeLabel(pos);
+function PinMarker({ pos, hidden }: { pos: THREE.Vector3; hidden: boolean }) {
+  const { anchorRef, labelRef } = useGlobeLabel(pos, hidden);
   return (
     <group ref={anchorRef}>
       <Html position={pos} center style={{ pointerEvents: "none" }}>
@@ -24,12 +24,14 @@ function PinMarker({ pos }: { pos: THREE.Vector3 }) {
 export function LivePin({
   lat,
   lng,
+  hidden = false,
 }: {
   lat: number;
   lng: number;
+  hidden?: boolean;
 }) {
   const pos = useMemo(() => latLngToVector3(lat, lng, GLOBE_RADIUS), [lat, lng]);
-  const { anchorRef, labelRef, calculatePosition } = useGlobeLabel(pos);
+  const { anchorRef, labelRef, calculatePosition } = useGlobeLabel(pos, hidden);
 
   return (
     <group ref={anchorRef}>
@@ -38,9 +40,9 @@ export function LivePin({
         <meshBasicMaterial color="#22c55e" />
       </mesh>
 
-      <PinMarker pos={pos} />
+      <PinMarker pos={pos} hidden={hidden} />
 
-      <Html position={pos} center calculatePosition={calculatePosition}>
+      <Html position={pos} center pointerEvents="none" calculatePosition={calculatePosition}>
         <div ref={labelRef} className="globe-label">
           <div className="live-pin">
             <div className="live-avatar-wrapper">

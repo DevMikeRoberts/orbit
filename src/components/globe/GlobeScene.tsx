@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
@@ -13,10 +13,42 @@ import { HaloRing } from "./HaloRing";
 import { LivePin } from "./LivePin";
 import { FadeIn } from "./FadeIn";
 import { locations } from "@/data/locations";
+import { prefersReducedMotion } from "@/lib/motion";
 import { useKonami } from "@/context/KonamiContext";
+import { cities } from "@/data/cities";
+import { CityScene } from "@/components/city/CityScene";
+import { Flyover } from "@/components/city/Flyover";
+import { GOOGLE_KEY } from "@/components/city/googleKey";
+import { PANEL_WIDTH } from "@/components/city/CityPanel";
+import { loadCity, type CityModel } from "@/components/city/loadCity";
+import { Dive } from "./Dive";
 import type { View } from "@/app/page";
 
-function SceneContent({ view }: { view: View }) {
+// Only downloaded when a Google key is configured.
+const GoogleCity = lazy(() => import("@/components/city/GoogleCity"));
+
+/**
+ * orbit → diving → city → leaving → rising → orbit. The veil covers the swap
+ * between the globe and the city, which are separate scenes at separate scales.
+ */
+type Stage = "orbit" | "diving" | "city" | "leaving" | "rising";
+const VEIL_SECONDS = 0.7;
+
+function GlobeContent({
+  view,
+  stage,
+  cityId,
+  onCitySelect,
+  onVeil,
+  onDiveEnd,
+}: {
+  view: View;
+  stage: Stage;
+  cityId: string | null;
+  onCitySelect: (id: string) => void;
+  onVeil: () => void;
+  onDiveEnd: () => void;
+}) {
   const globeGroupRef = useRef<THREE.Group>(null);
   const spinProgress = useRef(0);
   const { activated } = useKonami();
@@ -27,6 +59,8 @@ function SceneContent({ view }: { view: View }) {
       typeof window !== "undefined" &&
       new URLSearchParams(window.location.search).has("bare"),
   );
+
+  const free = view === "home" && stage === "orbit";
 
   useFrame((_, delta) => {
     if (!globeGroupRef.current) return;
@@ -47,12 +81,11 @@ function SceneContent({ view }: { view: View }) {
   return (
     <>
       <OrbitControls
-        autoRotate={view === "home"}
+        enabled={free}
+        autoRotate={free && !prefersReducedMotion()}
         autoRotateSpeed={0.15}
         enablePan={false}
-        enableZoom={view === "home"}
-        enableRotate={view === "home"}
-        enableDamping
+                enableDamping
         dampingFactor={0.08}
         rotateSpeed={0.55}
         zoomSpeed={0.6}
@@ -61,6 +94,17 @@ function SceneContent({ view }: { view: View }) {
         minDistance={2.0}
         maxDistance={5.0}
       />
+
+      {(stage === "diving" || stage === "rising") && cityId && (
+        <Dive
+          key={stage}
+          city={cities[cityId]}
+          globe={globeGroupRef}
+          direction={stage === "diving" ? "down" : "up"}
+          onVeil={onVeil}
+          onEnd={onDiveEnd}
+        />
+      )}
 
       <Stars />
 
@@ -83,10 +127,12 @@ function SceneContent({ view }: { view: View }) {
                 key={location.id}
                 location={location}
                 index={i}
+                hidden={stage !== "orbit"}
+                onSelect={onCitySelect}
                 cardDelay={1.8 + i * 0.15}
               />
             ))}
-            <LivePin lat={33.749} lng={-84.388} />
+            <LivePin lat={33.749} lng={-84.388} hidden={stage !== "orbit"} />
           </FadeIn>
         )}
       </group>
@@ -94,7 +140,76 @@ function SceneContent({ view }: { view: View }) {
   );
 }
 
-export function GlobeScene({ view }: { view: View }) {
+export function GlobeScene({
+  view,
+  cityId,
+  onCitySelect,
+  onCityLost,
+}: {
+  view: View;
+  /** The city to visit, or null to stay in (or return to) orbit. */
+  cityId: string | null;
+  onCitySelect: (id: string) => void;
+  /** The city could not be loaded. */
+  onCityLost: () => void;
+}) {
+  const [stage, setStage] = useState<Stage>("orbit");
+  const [veiled, setVeiled] = useState(false);
+  const [dived, setDived] = useState(false);
+  const [visit, setVisit] = useState<{ id: string; model: CityModel } | null>(null);
+  // Remembered through the climb back, after cityId has gone null.
+  const [lastCity, setLastCity] = useState<string | null>(null);
+
+  // Follow cityId: start a dive when it appears, head home when it clears.
+  if (cityId && stage === "orbit") {
+    setLastCity(cityId);
+    setDived(false);
+    setStage("diving");
+  } else if (!cityId && (stage === "city" || stage === "diving")) {
+    setVeiled(true);
+    setStage("leaving");
+  }
+
+  useEffect(() => {
+    if (!cityId) return;
+    let current = true;
+    loadCity(cityId, cities[cityId]).then(
+      (model) => current && setVisit({ id: cityId, model }),
+      () => current && onCityLost(),
+    );
+    return () => {
+      current = false;
+    };
+  }, [cityId, onCityLost]);
+
+  // Land once the dive is over, the veil is closed and the city has loaded.
+  const ready = visit !== null && visit.id === cityId;
+  useEffect(() => {
+    if (stage !== "diving" || !dived || !ready) return;
+    const timer = setTimeout(() => {
+      setStage("city");
+      setVeiled(false);
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [stage, dived, ready]);
+
+  useEffect(() => {
+    if (stage !== "leaving") return;
+    const timer = setTimeout(() => {
+      setStage("rising");
+      setVeiled(false);
+    }, VEIL_SECONDS * 1000);
+    return () => clearTimeout(timer);
+  }, [stage]);
+
+  const onVeil = useCallback(() => setVeiled(true), []);
+  const onDiveEnd = useCallback(() => {
+    setDived(true);
+    setStage((now) => (now === "rising" ? "orbit" : now));
+  }, []);
+
+  const inCity = visit !== null && (stage === "city" || (stage === "leaving" && visit.id === lastCity && dived));
+
   const [initialZ] = useState(() => {
     if (typeof window === "undefined") return 2.6;
     const w = window.innerWidth;
@@ -103,10 +218,11 @@ export function GlobeScene({ view }: { view: View }) {
   });
 
   return (
-    <div className="fixed inset-0 bg-[#020307]">
+    <div className="fixed inset-0 bg-[#020307]" data-stage={stage}>
       <Canvas
         dpr={[1, 2]}
-        camera={{ position: [-0.32, 0.63, initialZ], fov: 35 }}
+        shadows
+        camera={{ position: [-0.32, 0.63, initialZ], fov: 35, near: 0.02 }}
         gl={{
           antialias: true,
           toneMapping: THREE.ACESFilmicToneMapping,
@@ -114,8 +230,34 @@ export function GlobeScene({ view }: { view: View }) {
           powerPreference: "high-performance",
         }}
       >
-        <SceneContent view={view} />
+        {inCity ? (
+          <>
+            {GOOGLE_KEY ? (
+              <Suspense fallback={null}>
+                <GoogleCity city={cities[visit.id]} groundHeight={cities[visit.id].elevation} />
+              </Suspense>
+            ) : (
+              <CityScene key={visit.id} city={cities[visit.id]} model={visit.model} />
+            )}
+            <Flyover key={`fly-${visit.id}`} city={cities[visit.id]} panelWidth={PANEL_WIDTH} />
+          </>
+        ) : null}
+        <group visible={!inCity}>
+          <GlobeContent
+            view={view}
+            stage={stage}
+            cityId={lastCity}
+            onCitySelect={onCitySelect}
+            onVeil={onVeil}
+            onDiveEnd={onDiveEnd}
+          />
+        </group>
       </Canvas>
+      <div
+        className={`veil ${veiled ? "is-closed" : ""}`}
+        style={{ transitionDuration: `${VEIL_SECONDS}s` }}
+        aria-hidden="true"
+      />
     </div>
   );
 }
