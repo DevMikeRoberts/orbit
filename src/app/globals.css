@@ -447,27 +447,33 @@ body {
 /* ---------- Slide-out pages (full screen) ---------- */
 
 .projects-panel,
+.projects-page,
+.contact-panel {
+  color: #1a1a1a;
+  background:
+    radial-gradient(120% 80% at 100% 0%, rgba(96, 165, 250, 0.08), transparent 60%),
+    linear-gradient(180deg, #faf8f3 0%, #f1ede4 100%);
+}
+
+.projects-panel,
 .contact-panel {
   position: absolute;
   top: 0;
   right: 0;
   bottom: 0;
   width: 100%;
-  background:
-    radial-gradient(120% 80% at 100% 0%, rgba(96, 165, 250, 0.08), transparent 60%),
-    linear-gradient(180deg, #faf8f3 0%, #f1ede4 100%);
-  box-shadow: -30px 0 60px -20px rgba(0, 0, 0, 0.5);
   transform: translateX(100%);
   transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  color: #1a1a1a;
 }
 
 .projects-panel.is-open,
 .contact-panel.is-open {
   transform: translateX(0);
+  /* Only while open: a closed panel would cast it onto the other one. */
+  box-shadow: -30px 0 60px -20px rgba(0, 0, 0, 0.5);
 }
 
 .panel-close {
@@ -495,49 +501,33 @@ body {
   transform: rotate(90deg);
 }
 
-.projects-panel,
-.projects-page {
-  color: #f8fafc;
-  background: #060a13;
-}
-
-.projects-panel .panel-close {
-  color: rgba(255, 255, 255, 0.75);
-  background: #131b2c;
-  border-color: rgba(255, 255, 255, 0.14);
-}
-
-.projects-panel .panel-close:hover {
-  color: #fff;
-  background: #1d2840;
-}
-
 /* The body never scrolls, so the project views scroll themselves. */
 .projects-scroll {
   height: 100dvh;
   overflow-y: auto;
   padding: 3rem max(1.5rem, calc((100% - 64rem) / 2)) 3rem;
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+  scrollbar-color: rgba(0, 0, 0, 0.2) transparent;
 }
 
 .projects-back {
   display: inline-block;
   margin-bottom: 1.5rem;
   font-size: 0.875rem;
-  color: #93c5fd;
+  color: rgba(0, 0, 0, 0.65);
 }
 
 .projects-back:hover {
-  color: #fff;
+  color: #1d4ed8;
 }
 
 .projects-title {
   margin-bottom: 2rem;
-  font-size: clamp(2.25rem, 5vw, 3.25rem);
-  font-weight: 600;
-  line-height: 1.05;
-  letter-spacing: -0.035em;
+  font-size: clamp(3rem, 7vw, 5.5rem);
+  font-weight: 200;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  color: #0a0a0a;
 }
 
 .projects-grid {
@@ -550,9 +540,9 @@ body {
   display: flex;
   flex-direction: column;
   height: 100%;
-  padding: 1.5rem;
-  background: #0f1626;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 1.75rem;
+  background: #fffefb;
+  border: 1px solid rgba(0, 0, 0, 0.09);
   border-radius: 14px;
   transition:
     border-color 0.25s ease,
@@ -562,7 +552,6 @@ body {
 
 a.project-card:hover,
 a.project-card:focus-visible {
-  background: #131c30;
   border-color: color-mix(in srgb, var(--glow) 75%, transparent);
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--glow) 35%, transparent),
@@ -571,24 +560,25 @@ a.project-card:focus-visible {
 }
 
 .project-card-title {
-  font-size: 1.375rem;
-  font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
+  font-size: 2rem;
+  font-weight: 300;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+  color: #0a0a0a;
 }
 
 .project-card-blurb {
   margin-top: 0.625rem;
   font-size: 0.9375rem;
   line-height: 1.6;
-  color: rgba(255, 255, 255, 0.78);
+  color: rgba(0, 0, 0, 0.72);
 }
 
 .project-card-tags {
   margin-top: 0.875rem;
   font-size: 0.8125rem;
   line-height: 1.5;
-  color: rgba(255, 255, 255, 0.6);
+  color: rgba(0, 0, 0, 0.6);
 }
 
 /* Pinned to the bottom so links line up across a row. */
@@ -602,7 +592,8 @@ a.project-card:focus-visible {
 
 a.project-card:hover .project-card-link,
 a.project-card:focus-visible .project-card-link {
-  color: var(--glow);
+  /* The glow green is too pale to read on white. */
+  color: #15803d;
 }
 
 /* ---------- Contact: just the email, centered, huge ---------- */
