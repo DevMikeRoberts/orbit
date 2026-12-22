@@ -3,6 +3,8 @@
 :root {
   --background: #0a0a0a;
   --foreground: #ededed;
+  /* Hover glow on the globe cards and project cards. */
+  --glow: #22c55e;
 }
 
 @theme inline {
@@ -37,7 +39,6 @@ body {
 
 /* No backdrop blur: re-blurring a moving canvas every frame drops frames. */
 .card {
-  --glow: #ff8a1f;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
@@ -443,7 +444,7 @@ body {
   }
 }
 
-/* ---------- Slide-out pages (full screen, light theme) ---------- */
+/* ---------- Slide-out pages (full screen) ---------- */
 
 .projects-panel,
 .contact-panel {
@@ -494,224 +495,114 @@ body {
   transform: rotate(90deg);
 }
 
-.projects-panel-header {
-  position: relative;
-  width: 100%;
-  max-width: 1024px;
-  margin: 0 auto;
-  padding: 3.5rem 2.5rem 1.5rem;
-  flex-shrink: 0;
-  box-sizing: border-box;
+.projects-panel,
+.projects-page {
+  color: #f8fafc;
+  background: #060a13;
 }
 
-.projects-panel-title {
-  font-size: clamp(2.5rem, 5vw, 3.5rem);
-  font-weight: 200;
-  letter-spacing: -0.04em;
-  color: #0a0a0a;
-  line-height: 1;
+.projects-panel .panel-close {
+  color: rgba(255, 255, 255, 0.75);
+  background: #131b2c;
+  border-color: rgba(255, 255, 255, 0.14);
 }
 
-.projects-panel-period {
-  color: #1d4ed8;
+.projects-panel .panel-close:hover {
+  color: #fff;
+  background: #1d2840;
+}
+
+/* The body never scrolls, so the project views scroll themselves. */
+.projects-scroll {
+  height: 100dvh;
+  overflow-y: auto;
+  padding: 3rem max(1.5rem, calc((100% - 64rem) / 2)) 3rem;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+}
+
+.projects-back {
+  display: inline-block;
+  margin-bottom: 1.5rem;
+  font-size: 0.875rem;
+  color: #93c5fd;
+}
+
+.projects-back:hover {
+  color: #fff;
+}
+
+.projects-title {
+  margin-bottom: 2rem;
+  font-size: clamp(2.25rem, 5vw, 3.25rem);
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
 }
 
 .projects-grid {
-  flex: 1;
-  overflow-y: auto;
-  width: 100%;
-  max-width: 1024px;
-  margin: 0 auto;
-  padding: 1.25rem 2.5rem 3rem;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
   gap: 1.25rem;
-  align-content: start;
-  box-sizing: border-box;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(0, 0, 0, 0.18) transparent;
-}
-
-.projects-grid::-webkit-scrollbar {
-  width: 8px;
-}
-.projects-grid::-webkit-scrollbar-thumb {
-  background: rgba(0, 0, 0, 0.18);
-  border-radius: 4px;
 }
 
 .project-card {
-  position: relative;
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 1rem;
-  padding: 1.5rem 1.6rem;
-  border-radius: 16px;
-  background: #ffffff;
-  border: 1px solid rgba(0, 0, 0, 0.06);
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.04),
-    0 8px 24px -10px rgba(0, 0, 0, 0.08);
-  text-decoration: none;
-  color: inherit;
-  cursor: pointer;
-  overflow: hidden;
-  transform: translateY(8px);
-  opacity: 0;
-  transition:
-    transform 0.4s cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 0.3s ease,
-    box-shadow 0.3s ease;
-}
-
-.projects-panel.is-open .project-card,
-.contact-panel.is-open .project-card {
-  animation: projectCardIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-.project-card::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 16px;
-  padding: 1px;
-  background: linear-gradient(135deg, var(--accent) 0%, transparent 60%, var(--accent) 100%);
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  opacity: 0;
-  transition: opacity 0.3s ease;
-  pointer-events: none;
-}
-
-.project-card:hover {
-  transform: translateY(-3px);
-  border-color: rgba(0, 0, 0, 0.1);
-  box-shadow:
-    0 4px 8px rgba(0, 0, 0, 0.05),
-    0 24px 48px -12px rgba(0, 0, 0, 0.15);
-}
-
-.project-card:hover::before {
-  opacity: 0.8;
-}
-
-.project-card-glow {
-  position: absolute;
-  inset: -30%;
-  background: radial-gradient(circle at 50% 50%, var(--accent), transparent 60%);
-  opacity: 0;
-  filter: blur(40px);
-  transition: opacity 0.4s ease;
-  pointer-events: none;
-  z-index: -1;
-}
-
-.project-card:hover .project-card-glow {
-  opacity: 0.2;
-}
-
-.project-card-index {
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 2.5rem;
-  font-weight: 200;
-  line-height: 1;
-  color: var(--accent);
-  letter-spacing: -0.04em;
-  align-self: start;
-  margin-top: 0.1rem;
-}
-
-.project-card-body {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  min-width: 0;
+  height: 100%;
+  padding: 1.5rem;
+  background: #0f1626;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  transition:
+    border-color 0.25s ease,
+    box-shadow 0.25s ease,
+    background-color 0.25s ease;
+}
+
+a.project-card:hover,
+a.project-card:focus-visible {
+  background: #131c30;
+  border-color: color-mix(in srgb, var(--glow) 75%, transparent);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--glow) 35%, transparent),
+    0 0 36px 2px color-mix(in srgb, var(--glow) 32%, transparent);
+  outline: none;
 }
 
 .project-card-title {
-  font-size: 1.35rem;
-  font-weight: 500;
+  font-size: 1.375rem;
+  font-weight: 600;
+  line-height: 1.2;
   letter-spacing: -0.02em;
-  color: #0a0a0a;
-  line-height: 1.15;
 }
 
 .project-card-blurb {
-  font-size: 0.875rem;
-  line-height: 1.55;
-  color: rgba(0, 0, 0, 0.6);
+  margin-top: 0.625rem;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.78);
 }
 
 .project-card-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  margin-top: 0.25rem;
+  margin-top: 0.875rem;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.6);
 }
 
-.project-card-tag {
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 0.65rem;
-  padding: 0.22rem 0.55rem;
-  border-radius: 4px;
-  background: rgba(0, 0, 0, 0.04);
-  border: 1px solid rgba(0, 0, 0, 0.06);
-  color: rgba(0, 0, 0, 0.6);
-  letter-spacing: 0.03em;
-}
-
+/* Pinned to the bottom so links line up across a row. */
 .project-card-link {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  margin-top: 0.6rem;
-  font-size: 0.78rem;
-  color: rgba(0, 0, 0, 0.55);
-  transition: color 0.2s ease;
+  margin-top: auto;
+  padding-top: 1.25rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  transition: color 0.25s ease;
 }
 
-.project-card-link svg {
-  flex-shrink: 0;
-}
-
-.project-card:hover .project-card-link {
-  color: var(--accent);
-}
-
-.project-card-arrow {
-  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.project-card:hover .project-card-arrow {
-  transform: translateX(4px);
-}
-
-.project-card--disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-
-.project-card--disabled:hover {
-  transform: translateY(0);
-  border-color: rgba(0, 0, 0, 0.06);
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.04),
-    0 8px 24px -10px rgba(0, 0, 0, 0.08);
-}
-
-.project-card--disabled:hover::before,
-.project-card--disabled:hover .project-card-glow {
-  opacity: 0;
-}
-
-@keyframes projectCardIn {
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+a.project-card:hover .project-card-link,
+a.project-card:focus-visible .project-card-link {
+  color: var(--glow);
 }
 
 /* ---------- Contact: just the email, centered, huge ---------- */
