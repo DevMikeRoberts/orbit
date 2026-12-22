@@ -14,7 +14,7 @@ const outDir = new URL("../public/og/", import.meta.url);
 
 const NAME = "Michael<br>Roberts";
 const TAGLINE = "Software engineer, builder,<br>and lifelong learner";
-const DOMAIN = "orbitfolio.dev";
+const DOMAIN = "m-roberts.com";
 
 // `globe` is the square globe picture: [size, left, top] in px.
 const cards = [
