@@ -35,7 +35,7 @@ import pyarrow.dataset as ds
 import pyarrow.fs as pafs
 import rasterio
 import shapely
-from PIL import Image, ImageFilter
+from PIL import Image
 from pyproj import Transformer
 from rasterio.enums import Resampling
 from rasterio.warp import reproject
@@ -54,8 +54,6 @@ CITIES = {
     "san-francisco": dict(lat=37.7910, lng=-122.4030, extent=14000, radius=2500, aerial=True, squares=["10/S/EG"], months=SUMMER),
     "south-carolina": dict(lat=34.0007, lng=-81.0335, extent=14000, radius=2600, aerial=True, squares=["17/S/MT"], months=SUMMER),
     "tokyo": dict(lat=35.6620, lng=139.7440, extent=14000, radius=2000, squares=["54/S/UE"], months=["2025/4", "2025/5"]),
-    # Rapa Nui, where the "Remote" pin sits: the island itself is the view.
-    "projects": dict(lat=-27.1180, lng=-109.3500, extent=28000, radius=0, island=True, squares=["12/J/XR", "12/J/XQ"], months=["2025/4", "2025/9", "2025/10"]),
 }
 MAX_BUILDINGS = 16000
 GROUND_PX = 2048
@@ -113,12 +111,6 @@ def ground(name, c):
     if (~seen(image)).mean() > 0.001:
         raise RuntimeError(f"{name}: scenes leave gaps, used {used}")
     picture = Image.fromarray(image.transpose(1, 2, 0))
-    if c.get("island"):
-        # Paint the open sea one colour: it hides scene seams and stray cloud.
-        height = Image.fromarray(elevation(c).astype(np.float32)).resize(picture.size, Image.BILINEAR)
-        land = Image.fromarray(((np.asarray(height) > 0.3) * 255).astype(np.uint8))
-        shore = land.filter(ImageFilter.MaxFilter(21)).filter(ImageFilter.GaussianBlur(12))
-        picture = Image.composite(picture, Image.new("RGB", picture.size, (20, 56, 84)), shore)
     picture.save(OUT / f"{name}-ground.jpg", quality=86)
     return used
 

@@ -2,8 +2,8 @@
 
 import { useEffect, useRef } from "react";
 import { locations } from "@/data/locations";
-import { cities } from "@/data/cities";
-import { googleKeyFor } from "./googleKey";
+import { cities, MOON_ID } from "@/data/cities";
+import { GOOGLE_KEY } from "./googleKey";
 
 export const PANEL_WIDTH = 400;
 
@@ -57,12 +57,18 @@ export function CityPanel({
           </li>
         ))}
       </ol>
-      {(googleDown || !googleKeyFor(cities[cityId])) && (
+      {cityId === MOON_ID ? (
         <p className="city-credits">
-          {cities[cityId].hasBuildings && "Buildings © OpenStreetMap contributors, Overture Maps. "}
-          {cities[cityId].hasAerial && "Aerial photo: USGS. "}
-          Contains modified Copernicus Sentinel data. Terrain: Tilezen Joerd.
+          Elevation: NASA LRO / LOLA. Brightness: Clementine. Mosaics: USGS Astrogeology.
         </p>
+      ) : (
+        (googleDown || !GOOGLE_KEY) && (
+          <p className="city-credits">
+            Buildings © OpenStreetMap contributors, Overture Maps.{" "}
+            {cities[cityId].hasAerial && "Aerial photo: USGS. "}
+            Contains modified Copernicus Sentinel data. Terrain: Tilezen Joerd.
+          </p>
+        )
       )}
     </aside>
   );

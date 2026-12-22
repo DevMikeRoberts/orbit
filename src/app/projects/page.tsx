@@ -6,15 +6,11 @@ export default function ProjectsPage() {
     <main className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 text-white">
       <div className="container mx-auto px-4 py-16">
         <div className="mb-12">
-          <div className="flex items-center gap-2 mb-4">
-            <span className="inline-block w-2 h-2 rounded-full bg-blue-500" />
-            <span className="text-sm font-medium text-blue-400">✨ MY BEST WORK</span>
-          </div>
           <h1 className="text-5xl font-bold mb-4">
             Projects<span className="text-blue-500">.</span>
           </h1>
           <p className="text-lg text-slate-400 max-w-2xl">
-            A collection of my best work spanning web development, machine learning, and game development.
+            Work spanning web development, machine learning, and game development.
           </p>
         </div>
 

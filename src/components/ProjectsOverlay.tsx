@@ -33,10 +33,6 @@ export function ProjectsOverlay({
         </button>
 
         <div className="projects-panel-header">
-          <div className="projects-panel-eyebrow">
-            <span className="projects-panel-dot" />
-            <span>✨ MY BEST WORK</span>
-          </div>
           <h2 className="projects-panel-title">
             Projects<span className="projects-panel-period">.</span>
           </h2>

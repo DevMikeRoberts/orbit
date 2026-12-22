@@ -11,7 +11,7 @@ export interface CityModel {
   /** Sharper photo of the centre, where there is one. */
   aerialMap: THREE.Texture | null;
   terrain: THREE.BufferGeometry;
-  buildings: THREE.BufferGeometry | null;
+  buildings: THREE.BufferGeometry;
   /** Ground height at the centre, in km. */
   centerHeight: number;
 }
@@ -157,12 +157,10 @@ async function load(id: string, city: City): Promise<CityModel> {
     loadImage(`/cities/${id}-ground.jpg`),
     loadImage(`/cities/${id}-terrain.png`),
     city.hasAerial ? loadImage(`/cities/${id}-center.jpg`) : null,
-    city.hasBuildings
-      ? fetch(`/cities/${id}-buildings.bin`).then((response) => {
-          if (!response.ok) throw new Error(`No buildings for ${id}`);
-          return response.arrayBuffer();
-        })
-      : null,
+    fetch(`/cities/${id}-buildings.bin`).then((response) => {
+      if (!response.ok) throw new Error(`No buildings for ${id}`);
+      return response.arrayBuffer();
+    }),
   ]);
 
   const heights = readElevation(elevation);
@@ -190,9 +188,7 @@ async function load(id: string, city: City): Promise<CityModel> {
     groundMap: photo(ground),
     aerialMap: aerial && photo(aerial),
     terrain,
-    buildings: footprints
-      ? await extrude(new Int16Array(footprints), heightAt)
-      : null,
+    buildings: await extrude(new Int16Array(footprints), heightAt),
     centerHeight: heightAt(0, 0),
   };
 }

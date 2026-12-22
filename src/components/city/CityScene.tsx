@@ -174,14 +174,12 @@ export function CityScene({ city, model }: { city: City; model: CityModel }) {
   const lightRef = useRef<THREE.DirectionalLight>(null);
   const skyRef = useRef<THREE.Mesh>(null);
   const half = city.extent / 2;
-  const reach = city.hasBuildings ? 2.8 : 11;
+  const reach = 2.8;
 
   const { ground, facade, sky } = useMemo(() => {
     const ground = new THREE.MeshStandardMaterial({ map: model.groundMap, roughness: 1 });
-    if (city.hasBuildings) {
-      ground.onBeforeCompile = (shader) => fadeEdge(shader, half, model.aerialMap);
-      ground.customProgramCacheKey = () => `ground-${half}-${!!model.aerialMap}`;
-    }
+    ground.onBeforeCompile = (shader) => fadeEdge(shader, half, model.aerialMap);
+    ground.customProgramCacheKey = () => `ground-${half}-${!!model.aerialMap}`;
     const facade = new THREE.MeshStandardMaterial({ roughness: 0.85 });
     facade.onBeforeCompile = (shader) => paintBuildings(shader, model.groundMap, model.aerialMap, city.extent);
     facade.customProgramCacheKey = () => `facade-${city.extent}-${!!model.aerialMap}`;
@@ -198,7 +196,7 @@ export function CityScene({ city, model }: { city: City; model: CityModel }) {
       fragmentShader: SKY_FRAGMENT,
     });
     return { ground, facade, sky };
-  }, [model, city.extent, city.hasBuildings, half]);
+  }, [model, city.extent, half]);
 
   useEffect(() => {
     // Nothing in the city moves, so its shadows are drawn once.
@@ -223,7 +221,7 @@ export function CityScene({ city, model }: { city: City; model: CityModel }) {
       <mesh ref={skyRef} material={sky} renderOrder={-2} frustumCulled={false}>
         <sphereGeometry args={[50, 32, 24]} />
       </mesh>
-      <fogExp2 attach="fog" args={[HAZE, city.hasBuildings ? 0.1 : 0.016]} />
+      <fogExp2 attach="fog" args={[HAZE, 0.1]} />
       <hemisphereLight args={["#bcd3f2", "#6b6456", 1.25]} />
       <directionalLight
         ref={lightRef}
@@ -242,17 +240,8 @@ export function CityScene({ city, model }: { city: City; model: CityModel }) {
         shadow-normalBias={0.004}
       />
       <group position-y={-model.centerHeight}>
-        <mesh geometry={model.terrain} material={ground} receiveShadow castShadow={!city.hasBuildings} />
-        {!city.hasBuildings && (
-          // Carries the sea, in the colour the photo ends on, out to the horizon.
-          <mesh rotation-x={-Math.PI / 2} position-y={-0.01} receiveShadow>
-            <circleGeometry args={[150, 64]} />
-            <meshStandardMaterial color="#143854" roughness={1} />
-          </mesh>
-        )}
-        {model.buildings && (
-          <mesh geometry={model.buildings} material={facade} castShadow receiveShadow />
-        )}
+        <mesh geometry={model.terrain} material={ground} receiveShadow />
+        <mesh geometry={model.buildings} material={facade} castShadow receiveShadow />
       </group>
     </>
   );

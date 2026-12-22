@@ -15,12 +15,14 @@ import { FadeIn } from "./FadeIn";
 import { locations } from "@/data/locations";
 import { prefersReducedMotion } from "@/lib/motion";
 import { useKonami } from "@/context/KonamiContext";
-import { cities } from "@/data/cities";
+import { cities, MOON_ID } from "@/data/cities";
 import { CityScene } from "@/components/city/CityScene";
 import { Flyover } from "@/components/city/Flyover";
-import { googleKeyFor } from "@/components/city/googleKey";
+import { GOOGLE_KEY } from "@/components/city/googleKey";
 import { PANEL_WIDTH } from "@/components/city/CityPanel";
 import { loadCity, type CityModel } from "@/components/city/loadCity";
+import { loadMoon, type MoonMaps } from "@/components/moon/loadMoon";
+import { MoonView } from "@/components/moon/MoonView";
 import { Dive } from "./Dive";
 import type { View } from "@/app/page";
 
@@ -29,7 +31,8 @@ const GoogleCity = lazy(() => import("@/components/city/GoogleCity"));
 
 /**
  * orbit → diving → city → leaving → rising → orbit. The veil covers the swap
- * between the globe and the city, which are separate scenes at separate scales.
+ * between the globe and the city (or the Moon), which are separate scenes at
+ * separate scales.
  */
 type Stage = "orbit" | "diving" | "city" | "leaving" | "rising";
 const VEIL_SECONDS = 0.7;
@@ -98,7 +101,7 @@ function GlobeContent({
       {(stage === "diving" || stage === "rising") && cityId && (
         <Dive
           key={stage}
-          city={cities[cityId]}
+          city={cityId === MOON_ID ? null : cities[cityId]}
           globe={globeGroupRef}
           direction={stage === "diving" ? "down" : "up"}
           onVeil={onVeil}
@@ -162,10 +165,12 @@ export function GlobeScene({
   const [veiled, setVeiled] = useState(false);
   const [dived, setDived] = useState(false);
   const [visit, setVisit] = useState<{ id: string; model: CityModel } | null>(null);
+  const [moon, setMoon] = useState<MoonMaps | null>(null);
   // Remembered through the climb back, after cityId has gone null.
   const [lastCity, setLastCity] = useState<string | null>(null);
   const [tilesReady, setTilesReady] = useState(false);
-  const googleKey = lastCity && !googleDown ? googleKeyFor(cities[lastCity]) : undefined;
+  const googleKey = googleDown ? undefined : GOOGLE_KEY;
+  const toMoon = lastCity === MOON_ID;
 
   // Follow cityId: start a dive when it appears, head home when it clears.
   if (cityId && stage === "orbit") {
@@ -179,12 +184,13 @@ export function GlobeScene({
   }
 
   useEffect(() => {
-    if (!cityId || googleKey) return;
+    if (!cityId || (googleKey && cityId !== MOON_ID)) return;
     let current = true;
-    loadCity(cityId, cities[cityId]).then(
-      (model) => current && setVisit({ id: cityId, model }),
-      () => current && onCityLost(),
-    );
+    const loading =
+      cityId === MOON_ID
+        ? loadMoon().then((maps) => current && setMoon(maps))
+        : loadCity(cityId, cities[cityId]).then((model) => current && setVisit({ id: cityId, model }));
+    loading.catch(() => current && onCityLost());
     return () => {
       current = false;
     };
@@ -193,8 +199,8 @@ export function GlobeScene({
   // Land once the dive is over, the veil is closed and the city has loaded.
   // Google only starts loading on landing, so its veil stays closed for longer.
   const model = visit !== null && visit.id === lastCity ? visit.model : null;
-  const ready = Boolean(googleKey || model);
-  const cityShown = googleKey ? tilesReady : model !== null;
+  const ready = Boolean(toMoon ? moon : googleKey || model);
+  const cityShown = !toMoon && googleKey ? tilesReady : ready;
   useEffect(() => {
     if (stage !== "diving" || !dived || !ready) return;
     const timer = setTimeout(() => {
@@ -243,7 +249,8 @@ export function GlobeScene({
           powerPreference: "high-performance",
         }}
       >
-        {inCity ? (
+        {inCity && toMoon && moon && <MoonView maps={moon} panelWidth={PANEL_WIDTH} />}
+        {inCity && !toMoon ? (
           <>
             {googleKey ? (
               <Suspense fallback={null}>
@@ -278,7 +285,7 @@ export function GlobeScene({
         </group>
       </Canvas>
       <div
-        className={`veil ${veiled || (stage === "city" && !cityShown) ? "is-closed" : ""}`}
+        className={`veil ${toMoon ? "veil--space" : ""} ${veiled || (stage === "city" && !cityShown) ? "is-closed" : ""}`}
         style={{ transitionDuration: `${VEIL_SECONDS}s` }}
         aria-hidden="true"
       />

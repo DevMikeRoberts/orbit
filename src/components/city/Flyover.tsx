@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "@react-three/drei";
-import { useFrame, useThree } from "@react-three/fiber";
+import { useFrame } from "@react-three/fiber";
 import type { City } from "@/data/cities";
 import { prefersReducedMotion } from "@/lib/motion";
+import { usePanelOffset } from "./usePanelOffset";
 
 const ARRIVAL_SECONDS = 5.5;
 /** How far the arrival swings round the city, in radians. */
@@ -22,22 +23,11 @@ export function Flyover({
   /** Hold at the start of the swoop until there is something to see. */
   waiting: boolean;
 }) {
-  const camera = useThree((state) => state.camera) as THREE.PerspectiveCamera;
-  const size = useThree((state) => state.size);
   const controls = useRef<React.ComponentRef<typeof OrbitControls>>(null);
   const elapsed = useRef(0);
   const { distance, height, lookAt } = city.camera;
 
-  // Shift the picture so the city centres in the space the panel leaves free.
-  useEffect(() => {
-    const side = panelWidth < size.width * 0.5;
-    camera.setViewOffset(
-      size.width, size.height,
-      side ? -panelWidth / 2 : 0, side ? 0 : size.height * 0.2,
-      size.width, size.height,
-    );
-    return () => camera.clearViewOffset();
-  }, [camera, size, panelWidth]);
+  usePanelOffset(panelWidth);
 
   useFrame((state, delta) => {
     if (!controls.current || controls.current.enabled) return;

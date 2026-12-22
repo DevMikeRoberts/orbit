@@ -135,7 +135,8 @@ async function loadMap(url: string, gl: THREE.WebGLRenderer, srgb: boolean) {
   return texture;
 }
 
-export function Earth() {
+/** `distant` keeps the smaller maps, for when Earth is only a dot in the sky. */
+export function Earth({ distant = false }: { distant?: boolean }) {
   const gl = useThree((state) => state.gl);
   const materialRef = useRef<THREE.ShaderMaterial>(null);
   const age = useRef(0);
@@ -194,7 +195,7 @@ export function Earth() {
   // The globe appears with the 4K maps; big screens then upgrade to 8K.
   useEffect(() => {
     const connection = (navigator as { connection?: { saveData?: boolean } }).connection;
-    if (suffix || gl.capabilities.maxTextureSize < 8192 || connection?.saveData) return;
+    if (distant || suffix || gl.capabilities.maxTextureSize < 8192 || connection?.saveData) return;
     let current = true;
     const loaded: THREE.Texture[] = [];
     Promise.all([
@@ -216,7 +217,7 @@ export function Earth() {
       current = false;
       loaded.forEach((texture) => texture.dispose());
     };
-  }, [gl, suffix]);
+  }, [gl, suffix, distant]);
 
   return (
     <mesh>

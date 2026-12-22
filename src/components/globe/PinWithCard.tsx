@@ -6,13 +6,16 @@ import { Html, Line } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import { latLngToVector3 } from "@/lib/geo";
 import { useGlobeLabel } from "./useGlobeLabel";
-import { cities } from "@/data/cities";
-import { googleKeyFor } from "@/components/city/googleKey";
+import { cities, MOON_ID } from "@/data/cities";
+import { GOOGLE_KEY } from "@/components/city/googleKey";
 import { loadCity } from "@/components/city/loadCity";
+import { loadMoon } from "@/components/moon/loadMoon";
 import type { Location } from "@/data/locations";
 
 const GLOBE_RADIUS = 1;
 const CARD_RADIUS = GLOBE_RADIUS * 1.04;
+/** Matches --glow in globals.css. */
+const GLOW = "#ff8a1f";
 const PIN_SIZES = [0.004, 0.005, 0.004, 0.0045, 0.004];
 
 export function PinWithCard({
@@ -29,7 +32,7 @@ export function PinWithCard({
   onSelect: (id: string) => void;
 }) {
   const [lit, setLit] = useState(false);
-  const city = cities[location.id];
+  const toMoon = location.id === MOON_ID;
   const compact = useThree(({ size }) => size.width < size.height * 1.1);
   const [east, north] = compact ? location.compactOffset : location.offset;
 
@@ -57,8 +60,9 @@ export function PinWithCard({
   // Hovering starts the download, so the city is often ready before the click.
   const light = () => {
     setLit(true);
-    if (googleKeyFor(city)) void import("@/components/city/GoogleCity");
-    else loadCity(location.id, city).catch(() => {});
+    if (toMoon) loadMoon().catch(() => {});
+    else if (GOOGLE_KEY) void import("@/components/city/GoogleCity");
+    else loadCity(location.id, cities[location.id]).catch(() => {});
   };
 
   const diamondRef = useRef<THREE.Mesh>(null);
@@ -102,7 +106,7 @@ export function PinWithCard({
 
         <Line
           points={points}
-          color={lit ? location.color : "#dbeafe"}
+          color={lit ? GLOW : "#dbeafe"}
           transparent
           opacity={lit ? 1 : 0.75}
           dashed
@@ -127,12 +131,7 @@ export function PinWithCard({
           <button
             type="button"
             className="card"
-            style={
-              {
-                animationDelay: `${cardDelay}s`,
-                "--glow": location.color,
-              } as React.CSSProperties
-            }
+            style={{ animationDelay: `${cardDelay}s` }}
             onPointerEnter={light}
             onPointerLeave={() => setLit(false)}
             onFocus={light}
@@ -141,7 +140,7 @@ export function PinWithCard({
           >
             <span className="card-head">
               <span className="card-city">{location.city}</span>
-              <span className="card-fly">Fly in</span>
+              <span className="card-fly">{toMoon ? "To the Moon" : "Fly in"}</span>
             </span>
 
             {companies.map((company) => {

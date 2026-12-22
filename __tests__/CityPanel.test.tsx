@@ -1,13 +1,13 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CityPanel } from "@/components/city/CityPanel";
-import { cities } from "@/data/cities";
+import { cities, MOON_ID } from "@/data/cities";
 import { locations } from "@/data/locations";
 
 describe("CityPanel", () => {
-  it("has a city to fly to for every card", () => {
+  it("has somewhere to fly to for every card", () => {
     for (const location of locations) {
-      expect(cities[location.id]).toBeDefined();
+      expect(location.id === MOON_ID || cities[location.id]).toBeTruthy();
     }
   });
 
