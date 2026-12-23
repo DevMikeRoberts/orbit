@@ -285,7 +285,7 @@ export function GlobeScene({
         </group>
       </Canvas>
       <div
-        className={`veil ${toMoon ? "veil--space" : ""} ${veiled || (stage === "city" && !cityShown) ? "is-closed" : ""}`}
+        className={`veil ${toMoon ? "veil--space" : googleKey ? "" : "veil--dusk"} ${veiled || (stage === "city" && !cityShown) ? "is-closed" : ""}`}
         style={{ transitionDuration: `${VEIL_SECONDS}s` }}
         aria-hidden="true"
       />

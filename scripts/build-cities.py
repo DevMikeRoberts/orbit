@@ -4,7 +4,7 @@
     python scripts/build-cities.py [city ...]
 
 Sources, all public S3 buckets that need no key:
-- Buildings: Overture Maps (ODbL, includes OpenStreetMap)
+- Buildings, roads and water: Overture Maps (ODbL, includes OpenStreetMap)
 - Ground imagery: Copernicus Sentinel-2 L2A, 10 m per pixel
 - Elevation: Terrain Tiles on AWS
 - US city centres: USGS National Map aerial photos (public domain), about 2 m per pixel
@@ -16,6 +16,9 @@ Each city becomes a few files, in local metres (x east, z south) from its centre
                       in decimetres above `floor`
 - <id>-buildings.bin  int16 records [n, base, top, x0, z0, ... xn-1, zn-1],
                       base/top in decimetres above ground, x/z in quarter metres
+- <id>-lights.webp    over the whole square: red is street lighting, green is water
+- <id>-roads.bin      int16 records [n, class, x0, z0, ... xn-1, zn-1] near the
+                      centre; class indexes ROADS, x/z in quarter metres
 Centres and extents are repeated in src/data/cities.ts.
 """
 
@@ -35,7 +38,8 @@ import pyarrow.dataset as ds
 import pyarrow.fs as pafs
 import rasterio
 import shapely
-from PIL import Image
+import shapely.affinity
+from PIL import Image, ImageDraw
 from pyproj import Transformer
 from rasterio.enums import Resampling
 from rasterio.warp import reproject
@@ -61,6 +65,14 @@ TERRAIN_N = 257
 USGS = "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile"
 CENTER_M = 5600
 CENTER_PX = 3072
+LIGHTS_PX = 2048
+ROADS_RADIUS = 2900
+# class: (index in the file, painted width in metres, brightness)
+ROADS = {
+    "motorway": (0, 26, 255), "trunk": (1, 22, 240), "primary": (2, 18, 225),
+    "secondary": (3, 14, 190), "tertiary": (4, 11, 150), "residential": (5, 8, 95),
+    "unclassified": (5, 8, 95), "living_street": (5, 7, 80),
+}
 
 
 def get(url):
@@ -190,25 +202,98 @@ def center(name, c):
     return "aerial"
 
 
-def overture(kind, columns, box):
+def overture(theme, kind, columns, box):
     proxy = os.environ.get("HTTPS_PROXY")
     fs = pafs.S3FileSystem(anonymous=True, region="us-west-2", **({"proxy_options": proxy} if proxy else {}))
-    path = f"{OVERTURE}/release/{OVERTURE_RELEASE}/theme=buildings/type={kind}/"
+    path = f"{OVERTURE}/release/{OVERTURE_RELEASE}/theme={theme}/type={kind}/"
     west, south, east, north = box
     where = ((pc.field("bbox", "xmin") < east) & (pc.field("bbox", "xmax") > west)
              & (pc.field("bbox", "ymin") < north) & (pc.field("bbox", "ymax") > south))
     return ds.dataset(path, filesystem=fs).to_table(columns=columns, filter=where).to_pylist()
 
 
+def box_around(c, metres):
+    dlat = metres / 111320
+    dlng = dlat / math.cos(math.radians(c["lat"]))
+    return (c["lng"] - dlng, c["lat"] - dlat, c["lng"] + dlng, c["lat"] + dlat)
+
+
+def rooftop(ring, base, top):
+    """Plant rooms and lift housings: a smaller block on top of larger roofs."""
+    poly = shapely.Polygon(ring)
+    if top < 18 or poly.area < 350 or poly.area / poly.minimum_rotated_rectangle.area < 0.6:
+        return None
+    # Varied by position, so neighbours differ but every bake is the same.
+    vary = abs(math.sin(ring[0][0] * 12.9 + ring[0][1] * 78.2) * 43758.5) % 1
+    block = shapely.affinity.scale(poly.minimum_rotated_rectangle, 0.3 + vary * 0.3, 0.55 - vary * 0.25, origin=poly.centroid)
+    if not poly.contains(block):
+        return None
+    return block.area * 4, top, top + 3 + vary * 4, np.asarray(shapely.geometry.polygon.orient(block).exterior.coords)[:-1]
+
+
+def streets(name, c):
+    half = c["extent"] / 2
+    box = box_around(c, half * 1.02)
+    with ThreadPoolExecutor(2) as pool:
+        roads = pool.submit(overture, "transportation", "segment", ["geometry", "class", "subtype", "road_flags"], box)
+        water = pool.submit(overture, "base", "water", ["geometry", "class", "subtype"], box)
+        roads, water = roads.result(), water.result()
+    to_local = Transformer.from_crs("EPSG:4326", local_crs(c), always_xy=True)
+    local = lambda g: shapely.transform(g, lambda p: np.column_stack(to_local.transform(p[:, 0], p[:, 1])))
+    window = shapely.box(box[0], box[1], box[2], box[3])
+    scale = LIGHTS_PX / c["extent"]
+    pixels = lambda coords: [((x + half) * scale, (half - y) * scale) for x, y in coords]
+
+    wet = Image.new("L", (LIGHTS_PX, LIGHTS_PX))
+    draw = ImageDraw.Draw(wet)
+    for w in water:
+        shape = shapely.intersection(shapely.make_valid(shapely.from_wkb(w["geometry"])), window)
+        for poly in getattr(shape, "geoms", [shape]):
+            if poly.geom_type != "Polygon" or poly.is_empty:
+                continue
+            poly = local(poly)
+            if poly.area < 2000:
+                continue
+            # Drawn on its own, so its islands do not dry out other water.
+            draw.polygon(pixels(poly.exterior.coords), fill=255)
+            for hole in poly.interiors:
+                draw.polygon(pixels(hole.coords), fill=0)
+
+    kept = []
+    for r in roads:
+        if r["class"] not in ROADS or r["subtype"] != "road":
+            continue
+        flags = {f for rule in r["road_flags"] or [] for f in rule["values"] or []}
+        if "is_tunnel" in flags:
+            continue
+        kept.append((ROADS[r["class"]], local(shapely.from_wkb(r["geometry"]))))
+    kept.sort(key=lambda k: k[0][2])  # brightest drawn last
+    lit = Image.new("L", (LIGHTS_PX * 2, LIGHTS_PX * 2))
+    draw = ImageDraw.Draw(lit)
+    data, count = [], 0
+    for (index, width, bright), line in kept:
+        draw.line([(x * 2, y * 2) for x, y in pixels(line.coords)], fill=bright, width=max(2, round(width * scale * 2)))
+        inside = line.intersection(shapely.Point(0, 0).buffer(ROADS_RADIUS))
+        for near in getattr(inside, "geoms", [inside]):
+            if near.geom_type != "LineString" or near.length < 8:
+                continue
+            coords = np.asarray(near.simplify(0.7).coords)
+            data += [len(coords), index]
+            data += np.round(np.column_stack([coords[:, 0], -coords[:, 1]]) * 4).astype(int).ravel().tolist()
+            count += 1
+    np.array(data, "<i2").tofile(OUT / f"{name}-roads.bin")
+    lit = lit.resize((LIGHTS_PX, LIGHTS_PX), Image.BOX)
+    Image.merge("RGB", (lit, wet, Image.new("L", lit.size))).save(OUT / f"{name}-lights.webp", quality=82, method=6)
+    return count, round(float((np.asarray(wet) > 0).mean()), 3)
+
+
 def buildings(name, c):
     if not c["radius"]:
         return 0
-    dlat = c["radius"] / 111320
-    dlng = dlat / math.cos(math.radians(c["lat"]))
-    box = (c["lng"] - dlng, c["lat"] - dlat, c["lng"] + dlng, c["lat"] + dlat)
+    box = box_around(c, c["radius"])
     with ThreadPoolExecutor(2) as pool:
-        whole = pool.submit(overture, "building", ["id", "geometry", "height", "num_floors", "min_height", "has_parts"], box)
-        parts = pool.submit(overture, "building_part", ["building_id", "geometry", "height", "num_floors", "min_height"], box)
+        whole = pool.submit(overture, "buildings", "building", ["id", "geometry", "height", "num_floors", "min_height", "has_parts"], box)
+        parts = pool.submit(overture, "buildings", "building_part", ["building_id", "geometry", "height", "num_floors", "min_height"], box)
         whole, parts = whole.result(), parts.result()
     # Where a tower is modelled in parts, the parts replace its plain outline.
     split = {p["building_id"] for p in parts}
@@ -234,6 +319,7 @@ def buildings(name, c):
                 found.append((poly.area * top, base, top, ring))
     found.sort(key=lambda f: -f[0])
     found = found[:MAX_BUILDINGS]
+    found += [block for _, base, top, ring in found[:3000] if (block := rooftop(ring, base, top))]
     data = []
     for _, base, top, ring in found:
         data += [len(ring), round(base * 10), round(top * 10)]
@@ -244,8 +330,8 @@ def buildings(name, c):
 
 def build(name):
     c = CITIES[name]
-    with ThreadPoolExecutor(3) as pool:
-        jobs = [pool.submit(job, name, c) for job in (ground, terrain, buildings)]
+    with ThreadPoolExecutor(4) as pool:
+        jobs = [pool.submit(job, name, c) for job in (ground, terrain, buildings, streets)]
         print(name, *(job.result() for job in jobs), center(name, c), flush=True)
 
 

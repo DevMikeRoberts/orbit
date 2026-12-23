@@ -64,7 +64,7 @@ export function CityPanel({
       ) : (
         (googleDown || !GOOGLE_KEY) && (
           <p className="city-credits">
-            Buildings © OpenStreetMap contributors, Overture Maps.{" "}
+            Buildings and roads © OpenStreetMap contributors, Overture Maps.{" "}
             {cities[cityId].hasAerial && "Aerial photo: USGS. "}
             Contains modified Copernicus Sentinel data. Terrain: Tilezen Joerd.
           </p>
