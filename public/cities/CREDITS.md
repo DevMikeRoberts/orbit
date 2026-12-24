@@ -1,6 +1,6 @@
 # City data credits
 
-- Buildings: © OpenStreetMap contributors and Overture Maps Foundation, under
+- Buildings, roads and water: © OpenStreetMap contributors and Overture Maps Foundation, under
   [ODbL](https://opendatacommons.org/licenses/odbl/).
 - Ground imagery: contains modified Copernicus Sentinel data 2024–2025.
 - Aerial photos of the US city centres: U.S. Geological Survey, The National Map (public domain).

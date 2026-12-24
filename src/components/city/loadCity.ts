@@ -12,6 +12,12 @@ export interface CityModel {
   aerialMap: THREE.Texture | null;
   terrain: THREE.BufferGeometry;
   buildings: THREE.BufferGeometry;
+  /** Red: street lighting. Green: water. Covers the same square as groundMap. */
+  lightsMap: THREE.Texture;
+  /** Ribbons along the streets near the centre. */
+  roads: THREE.BufferGeometry;
+  /** A point on top of each of the tallest buildings. */
+  beacons: THREE.BufferGeometry;
   /** Ground height at the centre, in km. */
   centerHeight: number;
 }
@@ -21,6 +27,12 @@ async function loadImage(url: string) {
   image.src = url;
   await image.decode();
   return image;
+}
+
+async function loadShapes(url: string) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Could not load ${url}`);
+  return new Int16Array(await response.arrayBuffer());
 }
 
 function readElevation(image: HTMLImageElement) {
@@ -36,6 +48,13 @@ function readElevation(image: HTMLImageElement) {
   }
   return heights;
 }
+
+/** Half the drawn width of each road class, in metres. Order matches ROADS in scripts/build-cities.py. */
+const ROAD_HALF_WIDTHS = [7, 8, 8, 7, 5.5, 4];
+/** Longest road piece, in km, so ribbons follow the hills. */
+const ROAD_STEP = 0.03;
+/** Buildings this tall get a warning light, in metres. */
+const BEACON_HEIGHT = 125;
 
 const nextFrame = () => new Promise((resolve) => setTimeout(resolve));
 
@@ -59,6 +78,7 @@ async function extrude(
   const normals = new Int8Array(vertexCount * 3);
   const walls = new Float32Array(vertexCount * 4);
   const indices = new Uint32Array(indexCount);
+  const tallest: THREE.Vector3[] = [];
   let v = 0;
   let k = 0;
   let sliceStart = performance.now();
@@ -96,6 +116,8 @@ async function extrude(
     const y0 = street + bottom * KM;
     const y1 = street + top * KM;
     const seed = Math.abs(Math.sin(cx * 127.1 + cz * 311.7) * 43758.5453) % 1;
+
+    if (top > BEACON_HEIGHT) tallest.push(new THREE.Vector3(cx, y1 + 0.004, cz));
 
     let along = 0;
     for (let j = 0; j < n; j++) {
@@ -141,26 +163,87 @@ async function extrude(
   geometry.setAttribute("normal", new THREE.BufferAttribute(normals, 3, true));
   geometry.setAttribute("wall", new THREE.BufferAttribute(walls, 4));
   geometry.setIndex(new THREE.BufferAttribute(indices.subarray(0, k), 1));
+
+  // Towers are often modelled in many parts; only the highest gets the light.
+  const beacons: THREE.Vector3[] = [];
+  for (const top of tallest.sort((a, b) => b.y - a.y)) {
+    if (beacons.every((b) => Math.hypot(b.x - top.x, b.z - top.z) > 0.045)) beacons.push(top);
+  }
+  const points = new THREE.BufferGeometry().setFromPoints(beacons);
+  return { buildings: geometry, beacons: points };
+}
+
+/**
+ * Turns road lines into flat ribbons draped on the ground. `road` carries
+ * [metres along, metres to the right of the middle, half width in metres, class].
+ */
+function drape(data: Int16Array, heightAt: (x: number, z: number) => number) {
+  const positions: number[] = [];
+  const roads: number[] = [];
+  const headings: number[] = [];
+  const indices: number[] = [];
+
+  for (let i = 0; i < data.length; ) {
+    const n = data[i];
+    const kind = data[i + 1];
+    const half = ROAD_HALF_WIDTHS[kind];
+    const line: [number, number][] = [];
+    for (let j = 0; j < n; j++) {
+      const x = data[i + 2 + j * 2] * 0.25 * KM;
+      const z = data[i + 3 + j * 2] * 0.25 * KM;
+      const [px, pz] = line[line.length - 1] ?? [x, z];
+      const pieces = Math.max(1, Math.ceil(Math.hypot(x - px, z - pz) / ROAD_STEP));
+      for (let k = j ? 1 : pieces; k <= pieces; k++) {
+        line.push([px + ((x - px) * k) / pieces, pz + ((z - pz) * k) / pieces]);
+      }
+    }
+    i += 2 + n * 2;
+
+    // Start each road somewhere else, so lamps and cars never line up.
+    let along = Math.abs(line[0][0] * 7919 + line[0][1] * 6271) % 1000;
+    line.forEach(([x, z], j) => {
+      const [ax, az] = line[Math.max(j - 1, 0)];
+      const [bx, bz] = line[Math.min(j + 1, line.length - 1)];
+      const length = Math.hypot(bx - ax, bz - az) || 1e-6;
+      const nx = (-(bz - az) / length) * half * KM;
+      const nz = ((bx - ax) / length) * half * KM;
+      along += Math.hypot(x - ax, z - az) / KM;
+      const first = positions.length / 3;
+      for (const side of [-1, 1]) {
+        const ex = x + nx * side;
+        const ez = z + nz * side;
+        positions.push(ex, heightAt(ex, ez) + 0.0008, ez);
+        roads.push(along, side * half, half, kind);
+        headings.push((bx - ax) / length, (bz - az) / length);
+      }
+      if (j) indices.push(first - 2, first, first - 1, first - 1, first, first + 1);
+    });
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("road", new THREE.Float32BufferAttribute(roads, 4));
+  geometry.setAttribute("heading", new THREE.Float32BufferAttribute(headings, 2));
+  geometry.setIndex(indices);
   return geometry;
 }
 
-function photo(image: HTMLImageElement) {
+function photo(image: HTMLImageElement, colorSpace: THREE.ColorSpace = THREE.SRGBColorSpace) {
   const texture = new THREE.Texture(image);
-  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.colorSpace = colorSpace;
   texture.anisotropy = 8;
   texture.needsUpdate = true;
   return texture;
 }
 
 async function load(id: string, city: City): Promise<CityModel> {
-  const [ground, elevation, aerial, footprints] = await Promise.all([
+  const [ground, elevation, lights, streets, aerial, footprints] = await Promise.all([
     loadImage(`/cities/${id}-ground.jpg`),
     loadImage(`/cities/${id}-terrain.png`),
+    loadImage(`/cities/${id}-lights.webp`),
+    loadShapes(`/cities/${id}-roads.bin`),
     city.hasAerial ? loadImage(`/cities/${id}-center.jpg`) : null,
-    fetch(`/cities/${id}-buildings.bin`).then((response) => {
-      if (!response.ok) throw new Error(`No buildings for ${id}`);
-      return response.arrayBuffer();
-    }),
+    loadShapes(`/cities/${id}-buildings.bin`),
   ]);
 
   const heights = readElevation(elevation);
@@ -184,11 +267,16 @@ async function load(id: string, city: City): Promise<CityModel> {
   for (let i = 0; i < heights.length; i++) position.setY(i, heights[i]);
   terrain.computeVertexNormals();
 
+  const { buildings, beacons } = await extrude(footprints, heightAt);
+
   return {
     groundMap: photo(ground),
     aerialMap: aerial && photo(aerial),
     terrain,
-    buildings: await extrude(new Int16Array(footprints), heightAt),
+    lightsMap: photo(lights, THREE.NoColorSpace),
+    buildings,
+    roads: drape(streets, heightAt),
+    beacons,
     centerHeight: heightAt(0, 0),
   };
 }

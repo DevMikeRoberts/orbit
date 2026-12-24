@@ -312,6 +312,11 @@ body {
   transition-timing-function: ease-in-out;
 }
 
+/* The built-in cities are at dusk, so their cloud is too. */
+.veil--dusk {
+  background: radial-gradient(circle at 50% 45%, #4a5478 0%, #1b2442 75%);
+}
+
 /* The trip to the Moon crosses space, not cloud. */
 .veil--space {
   background: #010102;
