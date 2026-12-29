@@ -14,7 +14,7 @@ import type { Location } from "@/data/locations";
 
 const GLOBE_RADIUS = 1;
 const CARD_RADIUS = GLOBE_RADIUS * 1.04;
-/** Matches --globe-glow in globals.css. */
+/** Matches --glow in globals.css. */
 const GLOW = "#3b82f6";
 const PIN_SIZES = [0.004, 0.005, 0.004, 0.0045, 0.004];
 
