@@ -4,7 +4,7 @@
   --background: #0a0a0a;
   --foreground: #ededed;
   /* Hover glow on the globe cards and project cards. */
-  --glow: #22c55e;
+  --glow: #3b82f6;
 }
 
 @theme inline {
@@ -97,7 +97,7 @@ body {
 }
 
 .card-city {
-  font-size: 0.75rem;
+  font-size: 1rem;
   font-weight: 500;
   line-height: 1;
   color: #93c5fd;
@@ -180,6 +180,11 @@ body {
     width: 1.5rem;
     height: 1.5rem;
     font-size: 0.9rem;
+  }
+
+  /* Any larger and South Carolina's card slides under San Francisco's. */
+  .card-city {
+    font-size: 0.875rem;
   }
 
   .card-title {
@@ -597,8 +602,8 @@ a.project-card:focus-visible {
 
 a.project-card:hover .project-card-link,
 a.project-card:focus-visible .project-card-link {
-  /* The glow green is too pale to read on white. */
-  color: #15803d;
+  /* The glow blue is too pale to read on white. */
+  color: #1d4ed8;
 }
 
 /* ---------- Contact: just the email, centered, huge ---------- */
